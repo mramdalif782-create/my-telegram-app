@@ -1,12 +1,9 @@
 // @ts-nocheck
-export * from './schema';
-const createMock = () => new Proxy(() => Promise.resolve([]), {
-  get(t, p) {
-    if (p === 'then') return (r) => r([]);
-    if (p === 'catch') return () => Promise.resolve([]);
-    return createMock();
-  },
-  apply: () => createMock()
+export * from "./schema";
+const mockObj = new Proxy({}, {
+  get: () => (...args) => Promise.resolve([])
 });
-export const db = createMock();
+export const db = new Proxy({}, {
+  get: () => mockObj
+});
 export default db;
