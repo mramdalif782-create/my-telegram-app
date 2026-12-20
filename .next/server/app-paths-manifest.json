@@ -1,0 +1,20 @@
+{
+  "/_global-error/page": "app/_global-error/page.js",
+  "/_not-found/page": "app/_not-found/page.js",
+  "/api/bootstrap/route": "app/api/bootstrap/route.js",
+  "/api/chats/[id]/route": "app/api/chats/[id]/route.js",
+  "/api/downloads/[slug]/file/route": "app/api/downloads/[slug]/file/route.js",
+  "/api/downloads/[slug]/route": "app/api/downloads/[slug]/route.js",
+  "/api/downloads/route": "app/api/downloads/route.js",
+  "/api/health/route": "app/api/health/route.js",
+  "/api/media/[id]/route": "app/api/media/[id]/route.js",
+  "/api/media/bulk-delete/route": "app/api/media/bulk-delete/route.js",
+  "/api/media/route": "app/api/media/route.js",
+  "/api/messages/[id]/route": "app/api/messages/[id]/route.js",
+  "/api/messages/route": "app/api/messages/route.js",
+  "/api/uploads/[id]/route": "app/api/uploads/[id]/route.js",
+  "/api/uploads/route": "app/api/uploads/route.js",
+  "/download/[slug]/page": "app/download/[slug]/page.js",
+  "/download/page": "app/download/page.js",
+  "/page": "app/page.js"
+}

@@ -1,0 +1,23 @@
+
+> build
+> next build
+
+▲ Next.js 16.4.6 (Turbopack)
+- Environments: .env.production
+⚠ `eslint` configuration in next.config.ts is no longer supported. See more info here: https://nextjs.org/docs/app/api-reference/cli/next#next-lint-options
+⚠ Invalid next.config.ts options detected: 
+⚠     Unrecognized key(s) in object: 'eslint'
+⚠ See more info here: https://nextjs.org/docs/messages/invalid-next-config
+✓ Running next.config.ts took 160ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 13.4s
+  Skipping validation of types
+  Finished TypeScript config validation in 20ms ...
+  Collecting page data using 1 worker ...
+  Generating static pages using 1 worker (0/3) ...
+Error occurred prerendering page "/". Read more: https://nextjs.org/docs/messages/prerender-error
+Error: The default export is not a React Component in "/page"
+    at ignore-listed frames
+Export encountered an error on /page: /, exiting the build.
+⨯ Next.js build worker exited with code: 1 and signal: null

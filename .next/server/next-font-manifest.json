@@ -1,0 +1,19 @@
+{
+  "app": {
+    "[project]/src/app/_not-found/page": [
+      "static/media/Geist_Variable-s.p.268jyhz2b6sa1.woff2"
+    ],
+    "[project]/src/app/download/[slug]/page": [
+      "static/media/Geist_Variable-s.p.268jyhz2b6sa1.woff2"
+    ],
+    "[project]/src/app/download/page": [
+      "static/media/Geist_Variable-s.p.268jyhz2b6sa1.woff2"
+    ],
+    "[project]/src/app/page": [
+      "static/media/Geist_Variable-s.p.268jyhz2b6sa1.woff2"
+    ]
+  },
+  "appUsingSizeAdjust": true,
+  "pages": {},
+  "pagesUsingSizeAdjust": false
+}

@@ -1,0 +1,20 @@
+{
+  "/_global-error/page": "/_global-error",
+  "/_not-found/page": "/_not-found",
+  "/api/bootstrap/route": "/api/bootstrap",
+  "/api/chats/[id]/route": "/api/chats/[id]",
+  "/api/downloads/[slug]/file/route": "/api/downloads/[slug]/file",
+  "/api/downloads/[slug]/route": "/api/downloads/[slug]",
+  "/api/downloads/route": "/api/downloads",
+  "/api/health/route": "/api/health",
+  "/api/media/[id]/route": "/api/media/[id]",
+  "/api/media/bulk-delete/route": "/api/media/bulk-delete",
+  "/api/media/route": "/api/media",
+  "/api/messages/[id]/route": "/api/messages/[id]",
+  "/api/messages/route": "/api/messages",
+  "/api/uploads/[id]/route": "/api/uploads/[id]",
+  "/api/uploads/route": "/api/uploads",
+  "/download/[slug]/page": "/download/[slug]",
+  "/download/page": "/download",
+  "/page": "/"
+}

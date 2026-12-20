@@ -1,0 +1,3 @@
+{
+  "/api/media/bulk-delete/route": "app/api/media/bulk-delete/route.js"
+}
