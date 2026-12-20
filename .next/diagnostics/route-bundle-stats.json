@@ -1,12 +1,11 @@
 [
   {
     "route": "/download/[slug]",
-    "firstLoadUncompressedJsBytes": 635668,
+    "firstLoadUncompressedJsBytes": 624984,
     "firstLoadChunkPaths": [
       ".next/static/chunks/1ua2kfq9s-me6.js",
       ".next/static/chunks/3ey5qwkn2wg2h.js",
-      ".next/static/chunks/2emyei6cpy166.js",
-      ".next/static/chunks/0_1gaaco-p-y9.js",
+      ".next/static/chunks/2cp-ggy372b02.js",
       ".next/static/chunks/310vm2bl3xxpt.js",
       ".next/static/chunks/1wnov70f88xjy.js",
       ".next/static/chunks/39_j1bdzreq0m.js",
@@ -16,11 +15,10 @@
   },
   {
     "route": "/",
-    "firstLoadUncompressedJsBytes": 548613,
+    "firstLoadUncompressedJsBytes": 497526,
     "firstLoadChunkPaths": [
       ".next/static/chunks/1ua2kfq9s-me6.js",
-      ".next/static/chunks/3czt_o1hqepvh.js",
-      ".next/static/chunks/0ebyre3by9llg.js",
+      ".next/static/chunks/00dfzw8l3c56p.js",
       ".next/static/chunks/310vm2bl3xxpt.js",
       ".next/static/chunks/1wnov70f88xjy.js",
       ".next/static/chunks/39_j1bdzreq0m.js",
