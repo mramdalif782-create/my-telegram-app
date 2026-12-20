@@ -240,7 +240,7 @@ export default function TelegramUltraMasterApp() {
   useEffect(() => {
     const init = async () => {
       const data = await getStoredPosts();
-      if (data.initialized && data.posts.length > 0) {
+      if (data.initialized) {
         setPosts(data.posts);
       } else {
         const welcomeSeed: Post[] = [
