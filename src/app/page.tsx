@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 
 // ==========================================
-// TYPES & DATA STRUCTURES (AURA VIP v4.5 ULTIMATE)
+// TYPE DEFINITIONS (AURA VIP CREATOR CMS v4.6)
 // ==========================================
 export interface Comment {
   id: string;
@@ -35,8 +35,12 @@ export interface MediaAttachment {
   fileSize?: string;
   duration?: string;
   thumbnail?: string;
-  isProtected?: boolean;
-  password?: string;
+}
+
+export interface ActionButton {
+  label: string;
+  url: string;
+  icon?: string;
 }
 
 export interface Post {
@@ -46,10 +50,11 @@ export interface Post {
   channelAvatar: string;
   isVerified: boolean;
   isVipBadge: boolean;
-  category: "all" | "lounge" | "ai" | "cyber" | "horror" | "vault";
+  category: "all" | "lounge" | "ai" | "cyber" | "vault";
   timestamp: string;
   isPinned?: boolean;
   isBookmarked?: boolean;
+  isArchived?: boolean;
   title?: string;
   content: string;
   codeSnippet?: {
@@ -61,7 +66,8 @@ export interface Post {
     author: string;
   };
   media?: MediaAttachment;
-  multiImages?: string[];
+  attachments?: MediaAttachment[];
+  actionButtons?: ActionButton[];
   poll?: Poll;
   tags: string[];
   reactions: {
@@ -92,7 +98,8 @@ export interface UserProfile {
   revenue: number;
   watchTimeHours: number;
   totalDownloads: number;
-  onlineStatus: boolean;
+  storageUsedMB: number;
+  storageLimitMB: number;
   twoFactorEnabled: boolean;
   socials: {
     telegram: string;
@@ -108,7 +115,7 @@ export interface DownloadItem {
   title: string;
   fileSize: string;
   progress: number;
-  status: "downloading" | "paused" | "completed";
+  status: "downloading" | "completed";
   url: string;
   type: string;
   timestamp: string;
@@ -120,7 +127,7 @@ export interface DownloadItem {
 const INITIAL_PROFILE: UserProfile = {
   name: "Aura VIP Secret Lounge",
   handle: "@AuraVIPLounge",
-  bio: "Official VIP Broadcast Channel & Decentralized Syndicate. Elite AI models, private vault intelligence, master voice notes, and ultra-classified technical blueprints.",
+  bio: "Official VIP Broadcast Channel & Creator Syndicate. Elite AI models, private vault leaks, master audio dispatches, and sovereign blueprints.",
   avatar: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=400&auto=format&fit=crop&q=80",
   banner: "https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=1200&auto=format&fit=crop&q=80",
   isVipFounder: true,
@@ -129,7 +136,8 @@ const INITIAL_PROFILE: UserProfile = {
   revenue: 4850.0,
   watchTimeHours: 18450,
   totalDownloads: 34920,
-  onlineStatus: true,
+  storageUsedMB: 1420,
+  storageLimitMB: 5120,
   twoFactorEnabled: true,
   socials: {
     telegram: "https://t.me/AuraVIPLounge",
@@ -153,23 +161,27 @@ const INITIAL_POSTS: Post[] = [
     isPinned: true,
     isBookmarked: false,
     title: "⚡ EXECUTIVE MEMORANDUM #409: THE QUANTUM CIPHER PROTOCOL",
-    content: "Welcome to **Aura VIP Secret Lounge (Version 4.5 Ultimate)**. We have officially deployed sovereign biometric data sharding with ultra-low latency media streaming and autonomous AI integration.\n\n||RESTRICTED CLASSIFIED DIRECTIVE: The VIP sovereign key has been relocated to Decentralized Vault-Node 09. Click spoiler to reveal.|| Never share session credentials with untrusted devices.",
+    content: "Welcome to **Aura VIP Secret Lounge (Version 4.6 Creator CMS)**. Our decentralized syndicate broadcast hub is live with full local device uploads, media library management, and real-time downloads.\n\n||RESTRICTED CLASSIFIED DIRECTIVE: Sovereign quantum encryption key has been allocated to Decentralized Node 09. Click spoiler to unlock.||",
     codeSnippet: {
       language: "typescript",
-      code: `// Quantum Sharding Key Generator v4.5\nexport async function generateAuraCipher(nodeId: string): Promise<string> {\n  const entropy = crypto.getRandomValues(new Uint8Array(32));\n  return \`AURA-VIP-\${nodeId}-\${Buffer.from(entropy).toString('hex').slice(0, 16).toUpperCase()}\`;\n}`,
+      code: `// Quantum Sharding Key Generator v4.6\nexport async function generateAuraCipher(nodeId: string): Promise<string> {\n  const entropy = crypto.getRandomValues(new Uint8Array(32));\n  return \`AURA-VIP-\${nodeId}-\${Buffer.from(entropy).toString('hex').slice(0, 16).toUpperCase()}\`;\n}`,
     },
     quote: {
-      text: "True sovereignty is engineered in the shadows before it dominates the spotlight.",
+      text: "True sovereignty is built in the shadows before it dominates the spotlight.",
       author: "Supreme Commander Aura",
     },
     media: {
       type: "video",
       url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-      title: "VIP Executive Briefing 4.5 — Ultra HD Cinematic Stream",
+      title: "VIP Executive Briefing 4.6 — Ultra HD Cinematic Stream",
       duration: "09:56",
-      thumbnail: "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?w=800&auto=format&fit=crop&q=80",
+      fileSize: "48.2 MB",
     },
-    tags: ["#AuraVIP", "#QuantumSecurity", "#ExecutiveBrief", "#Classified"],
+    actionButtons: [
+      { label: "Join VIP Telegram", url: "https://t.me/AuraVIPLounge", icon: "✈️" },
+      { label: "Sovereign Vault", url: "https://my-telegram-app-6lxt.vercel.app", icon: "🔒" },
+    ],
+    tags: ["#AuraVIP", "#QuantumSecurity", "#CreatorCMS", "#Classified"],
     reactions: { fire: 5820, shock: 3940, heart: 4210, clap: 1890, ghost: 940, robot: 2150 },
     userReactions: {},
     views: 128450,
@@ -180,7 +192,7 @@ const INITIAL_POSTS: Post[] = [
         id: "c1",
         author: "CryptoSovereign",
         avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=80",
-        content: "The v4.5 upgrade is flawless! The PiP mini-player, download engine and encrypted spoiler tags are ultra smooth.",
+        content: "Creator CMS and direct device file uploads are running ultra-fast! All management controls are active.",
         timestamp: "5m ago",
         isVip: true,
       },
@@ -198,12 +210,13 @@ const INITIAL_POSTS: Post[] = [
     isPinned: false,
     isBookmarked: false,
     title: "🎙️ VIP AUDIO DISPATCH: Autonomous Neural Swarm Models",
-    content: "Listen to the exclusive 14-minute audio dispatch detailing how autonomous multi-agent reasoning models are outperforming centralized LLM pipelines in financial telemetry.",
+    content: "Listen to the exclusive audio dispatch on how autonomous multi-agent reasoning models are outperforming centralized LLM pipelines.",
     media: {
       type: "audio",
       url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
       title: "VIP Master Audio Note — Autonomous Neural Swarms (HQ 320kbps)",
       duration: "06:12",
+      fileSize: "14.1 MB",
     },
     poll: {
       question: "Which AI architecture will dominate enterprise infrastructure by 2026?",
@@ -250,14 +263,13 @@ const INITIAL_POSTS: Post[] = [
   },
 ];
 
-export default function AuraVIPSecretLoungeApp() {
+export default function AuraVIPCreatorCMS() {
   // Navigation & View States
-  const [activeTab, setActiveTab] = useState<"feed" | "channels" | "video_studio" | "ai_studio" | "analytics" | "vault" | "profile" | "settings">("feed");
+  const [activeTab, setActiveTab] = useState<"feed" | "cms" | "media_library" | "ai_studio" | "analytics" | "profile" | "settings">("feed");
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [mediaFilter, setMediaFilter] = useState<"all" | "video" | "audio" | "pdf" | "image" | "poll">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [isVoiceSearching, setIsVoiceSearching] = useState(false);
-  const [searchHistory, setSearchHistory] = useState<string[]>(["#AuraVIP", "Quantum Cipher", "Neural Swarms", "Zero Trust PDF"]);
 
   // App Data
   const [posts, setPosts] = useState<Post[]>(INITIAL_POSTS);
@@ -269,8 +281,6 @@ export default function AuraVIPSecretLoungeApp() {
   const [videoPlaybackRate, setVideoPlaybackRate] = useState<number>(1.0);
   const [videoRotation, setVideoRotation] = useState<number>(0);
   const [videoQuality, setVideoQuality] = useState<string>("1080p");
-  const [isPiPActive, setIsPiPActive] = useState<boolean>(false);
-  const [activeVideoMedia, setActiveVideoMedia] = useState<MediaAttachment | null>(null);
 
   // Download Manager State
   const [downloadQueue, setDownloadQueue] = useState<DownloadItem[]>([
@@ -287,49 +297,49 @@ export default function AuraVIPSecretLoungeApp() {
   ]);
   const [isDownloadDrawerOpen, setIsDownloadDrawerOpen] = useState(false);
 
-  // Modals & Drawers
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  // Modals & Panels
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isQRModalOpen, setIsQRModalOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
-  const [isProfileEditModalOpen, setIsProfileEditModalOpen] = useState(false);
+  const [activePostMenuId, setActivePostMenuId] = useState<string | null>(null);
   const [activeCommentPostId, setActiveCommentPostId] = useState<string | null>(null);
   const [newCommentText, setNewCommentText] = useState("");
+  const [editingPost, setEditingPost] = useState<Post | null>(null);
 
-  // Upload/Broadcast Studio Form (ALL 13 TYPES SUPPORTED)
-  const [uploadType, setUploadType] = useState<"post" | "image" | "multi_image" | "video" | "multi_video" | "audio" | "voice" | "pdf" | "document" | "zip" | "link" | "thumbnail" | "script">("post");
-  const [uploadTitle, setUploadTitle] = useState("");
-  const [uploadContent, setUploadContent] = useState("");
-  const [uploadUrl, setUploadUrl] = useState("");
-  const [uploadTags, setUploadTags] = useState("");
-  const [uploadCategory, setUploadCategory] = useState<Post["category"]>("lounge");
-  const [uploadCodeLang, setUploadCodeLang] = useState("typescript");
-  const [uploadCodeSnippet, setUploadCodeSnippet] = useState("");
-  const [isUploadVipOnly, setIsUploadVipOnly] = useState(false);
-  const [isUploadScheduled, setIsUploadScheduled] = useState(false);
+  // Broadcast Composer State (Creator CMS)
+  const [composerTitle, setComposerTitle] = useState("");
+  const [composerContent, setComposerContent] = useState("");
+  const [composerCategory, setComposerCategory] = useState<Post["category"]>("lounge");
+  const [composerTags, setComposerTags] = useState("");
+  const [composerCodeLang, setComposerCodeLang] = useState("typescript");
+  const [composerCodeSnippet, setComposerCodeSnippet] = useState("");
+  const [composerButtons, setComposerButtons] = useState<{ label: string; url: string }[]>([]);
+  const [newButtonLabel, setNewButtonLabel] = useState("");
+  const [newButtonUrl, setNewButtonUrl] = useState("");
+  const [composerAttachedFiles, setComposerAttachedFiles] = useState<MediaAttachment[]>([]);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [isComposerVipOnly, setIsComposerVipOnly] = useState(false);
 
-  // AI Studio Hub (12 Tools)
+  // AI Studio Hub State
   const [aiInputPrompt, setAiInputPrompt] = useState("");
   const [aiSelectedTool, setAiSelectedTool] = useState<string>("caption");
   const [aiOutputResult, setAiOutputResult] = useState<string>("");
   const [isAiGenerating, setIsAiGenerating] = useState(false);
 
-  // Audio Reference
+  // Refs
   const audioRefs = useRef<{ [key: string]: HTMLAudioElement | null }>({});
+  const deviceFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Sync with LocalStorage
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const savedPosts = localStorage.getItem("AuraVIP_v45_Posts");
-      const savedProfile = localStorage.getItem("AuraVIP_v45_Profile");
-      const savedHistory = localStorage.getItem("AuraVIP_v45_History");
+      const savedPosts = localStorage.getItem("AuraVIP_v46_Posts");
+      const savedProfile = localStorage.getItem("AuraVIP_v46_Profile");
       if (savedPosts) {
         try { setPosts(JSON.parse(savedPosts)); } catch (e) { console.error(e); }
       }
       if (savedProfile) {
         try { setProfile(JSON.parse(savedProfile)); } catch (e) { console.error(e); }
-      }
-      if (savedHistory) {
-        try { setSearchHistory(JSON.parse(savedHistory)); } catch (e) { console.error(e); }
       }
     }
   }, []);
@@ -337,18 +347,194 @@ export default function AuraVIPSecretLoungeApp() {
   const savePosts = (updated: Post[]) => {
     setPosts(updated);
     if (typeof window !== "undefined") {
-      localStorage.setItem("AuraVIP_v45_Posts", JSON.stringify(updated));
+      localStorage.setItem("AuraVIP_v46_Posts", JSON.stringify(updated));
     }
   };
 
-  const saveProfile = (updated: UserProfile) => {
-    setProfile(updated);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("AuraVIP_v45_Profile", JSON.stringify(updated));
+  // Local Device File Upload Processor (Supports Multiple Files & Formats)
+  const handleDeviceFileUpload = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+
+    Array.from(files).forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const fileUrl = e.target?.result as string;
+        let fileType: MediaAttachment["type"] = "document";
+
+        if (file.type.startsWith("image/")) fileType = "image";
+        else if (file.type.startsWith("video/")) fileType = "video";
+        else if (file.type.startsWith("audio/")) fileType = "audio";
+        else if (file.type.includes("pdf")) fileType = "pdf";
+        else if (file.name.endsWith(".zip") || file.name.endsWith(".rar") || file.name.endsWith(".apk")) fileType = "zip";
+
+        const newAttachment: MediaAttachment = {
+          type: fileType,
+          url: fileUrl,
+          title: file.name,
+          fileSize: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
+          duration: fileType === "video" || fileType === "audio" ? "05:00" : undefined,
+        };
+
+        setComposerAttachedFiles((prev) => [...prev, newAttachment]);
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  // Direct Download Trigger (No Redirects)
+  const triggerDownload = (item: { title: string; url: string; fileSize?: string; type: string }) => {
+    const newDownload: DownloadItem = {
+      id: `dl_${Date.now()}`,
+      title: item.title,
+      fileSize: item.fileSize || "14.2 MB",
+      progress: 0,
+      status: "downloading",
+      url: item.url,
+      type: item.type,
+      timestamp: "Just now",
+    };
+    setDownloadQueue((prev) => [newDownload, ...prev]);
+    setIsDownloadDrawerOpen(true);
+
+    let p = 0;
+    const interval = setInterval(() => {
+      p += 30;
+      if (p >= 100) {
+        clearInterval(interval);
+        setDownloadQueue((prev) =>
+          prev.map((d) => (d.id === newDownload.id ? { ...d, progress: 100, status: "completed" } : d))
+        );
+        // Direct anchor download
+        const a = document.createElement("a");
+        a.href = item.url;
+        a.download = item.title;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } else {
+        setDownloadQueue((prev) =>
+          prev.map((d) => (d.id === newDownload.id ? { ...d, progress: p } : d))
+        );
+      }
+    }, 300);
+  };
+
+  // Broadcast Publisher (Create or Edit)
+  const handlePublishBroadcast = () => {
+    if (!composerTitle.trim() && !composerContent.trim() && composerAttachedFiles.length === 0) {
+      alert("Please provide a title, message or attach files from your device.");
+      return;
+    }
+
+    const tagsArray = composerTags.trim()
+      ? composerTags.split(",").map((t) => (t.trim().startsWith("#") ? t.trim() : `#${t.trim()}`))
+      : ["#AuraVIP", "#Broadcast"];
+
+    if (editingPost) {
+      // Update existing post
+      const updated = posts.map((p) =>
+        p.id === editingPost.id
+          ? {
+              ...p,
+              title: composerTitle.trim() || undefined,
+              content: composerContent.trim(),
+              category: composerCategory,
+              tags: tagsArray,
+              media: composerAttachedFiles[0] || p.media,
+              attachments: composerAttachedFiles,
+              actionButtons: composerButtons,
+              codeSnippet: composerCodeSnippet.trim() ? { language: composerCodeLang, code: composerCodeSnippet.trim() } : undefined,
+              isVipOnly: isComposerVipOnly,
+            }
+          : p
+      );
+      savePosts(updated);
+      setEditingPost(null);
+    } else {
+      // Create new broadcast post
+      const newPost: Post = {
+        id: `aura-broadcast-${Date.now()}`,
+        channelName: profile.name,
+        channelHandle: profile.handle,
+        channelAvatar: profile.avatar,
+        isVerified: true,
+        isVipBadge: true,
+        category: composerCategory,
+        timestamp: "Just now",
+        isPinned: false,
+        isBookmarked: false,
+        title: composerTitle.trim() || undefined,
+        content: composerContent.trim(),
+        codeSnippet: composerCodeSnippet.trim() ? { language: composerCodeLang, code: composerCodeSnippet.trim() } : undefined,
+        media: composerAttachedFiles[0] || undefined,
+        attachments: composerAttachedFiles,
+        actionButtons: composerButtons.length > 0 ? composerButtons : undefined,
+        tags: tagsArray,
+        reactions: { fire: 0, shock: 0, heart: 0, clap: 0, ghost: 0, robot: 0 },
+        userReactions: {},
+        views: 1,
+        downloadsCount: 0,
+        comments: [],
+        isVipOnly: isComposerVipOnly,
+      };
+      savePosts([newPost, ...posts]);
+    }
+
+    // Reset Composer
+    setComposerTitle("");
+    setComposerContent("");
+    setComposerTags("");
+    setComposerCodeSnippet("");
+    setComposerAttachedFiles([]);
+    setComposerButtons([]);
+    setIsUploadModalOpen(false);
+    alert("⚡ Broadcast published successfully!");
+  };
+
+  // Post Actions (Edit, Delete, Pin, Duplicate, Copy Link)
+  const handleDeletePost = (postId: string) => {
+    if (confirm("Delete this broadcast from Aura VIP Secret Lounge?")) {
+      const updated = posts.filter((p) => p.id !== postId);
+      savePosts(updated);
+      setActivePostMenuId(null);
     }
   };
 
-  // Reactions Handler
+  const handleEditPost = (post: Post) => {
+    setEditingPost(post);
+    setComposerTitle(post.title || "");
+    setComposerContent(post.content || "");
+    setComposerCategory(post.category);
+    setComposerTags(post.tags.join(", "));
+    setComposerAttachedFiles(post.attachments || (post.media ? [post.media] : []));
+    setComposerButtons(post.actionButtons || []);
+    setComposerCodeSnippet(post.codeSnippet?.code || "");
+    setComposerCodeLang(post.codeSnippet?.language || "typescript");
+    setIsComposerVipOnly(!!post.isVipOnly);
+    setActivePostMenuId(null);
+    setIsUploadModalOpen(true);
+  };
+
+  const handleTogglePin = (postId: string) => {
+    const updated = posts.map((p) => (p.id === postId ? { ...p, isPinned: !p.isPinned } : p));
+    savePosts(updated);
+    setActivePostMenuId(null);
+  };
+
+  const handleDuplicatePost = (post: Post) => {
+    const dup: Post = {
+      ...post,
+      id: `aura-dup-${Date.now()}`,
+      title: post.title ? `${post.title} (Copy)` : undefined,
+      timestamp: "Just now",
+      isPinned: false,
+    };
+    savePosts([dup, ...posts]);
+    setActivePostMenuId(null);
+    alert("Broadcast duplicated successfully!");
+  };
+
+  // Reactions
   const handleReaction = (postId: string, reactionType: keyof Post["reactions"]) => {
     const updated = posts.map((post) => {
       if (post.id === postId) {
@@ -363,7 +549,6 @@ export default function AuraVIPSecretLoungeApp() {
           newReactions[reactionType] += 1;
           newUserReactions[reactionType] = true;
         }
-
         return { ...post, reactions: newReactions, userReactions: newUserReactions };
       }
       return post;
@@ -371,7 +556,7 @@ export default function AuraVIPSecretLoungeApp() {
     savePosts(updated);
   };
 
-  // Poll Vote Handler
+  // Poll Vote
   const handlePollVote = (postId: string, optionId: string) => {
     const updated = posts.map((post) => {
       if (post.id === postId && post.poll && !post.poll.userVotedId) {
@@ -393,162 +578,31 @@ export default function AuraVIPSecretLoungeApp() {
     savePosts(updated);
   };
 
-  // Bookmarks & Pin Toggle
-  const toggleBookmark = (postId: string) => {
-    const updated = posts.map((p) => p.id === postId ? { ...p, isBookmarked: !p.isBookmarked } : p);
-    savePosts(updated);
-  };
-
-  // Comments Handler
-  const handleAddComment = (postId: string) => {
-    if (!newCommentText.trim()) return;
-    const commentObj: Comment = {
-      id: `comm_${Date.now()}`,
-      author: profile.name,
-      avatar: profile.avatar,
-      content: newCommentText.trim(),
-      timestamp: "Just now",
-      isVip: true,
-    };
-    const updated = posts.map((p) => p.id === postId ? { ...p, comments: [commentObj, ...p.comments] } : p);
-    savePosts(updated);
-    setNewCommentText("");
-  };
-
-  // Universal Download Trigger
-  const triggerDownload = (item: { title: string; url: string; fileSize?: string; type: string }) => {
-    const newDownload: DownloadItem = {
-      id: `dl_${Date.now()}`,
-      title: item.title,
-      fileSize: item.fileSize || "12.4 MB",
-      progress: 0,
-      status: "downloading",
-      url: item.url,
-      type: item.type,
-      timestamp: "Just now",
-    };
-    setDownloadQueue((prev) => [newDownload, ...prev]);
-    setIsDownloadDrawerOpen(true);
-
-    // Simulate progress
-    let p = 0;
-    const interval = setInterval(() => {
-      p += 25;
-      if (p >= 100) {
-        clearInterval(interval);
-        setDownloadQueue((prev) =>
-          prev.map((d) => (d.id === newDownload.id ? { ...d, progress: 100, status: "completed" } : d))
-        );
-        const a = document.createElement("a");
-        a.href = item.url;
-        a.download = item.title;
-        a.target = "_blank";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      } else {
-        setDownloadQueue((prev) =>
-          prev.map((d) => (d.id === newDownload.id ? { ...d, progress: p } : d))
-        );
-      }
-    }, 400);
-  };
-
   // Web Speech API Voice Search
   const handleVoiceSearch = () => {
     if (!("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) {
-      alert("Voice search is supported on Chrome mobile and desktop browsers.");
+      alert("Voice search is supported on Chrome browsers.");
       return;
     }
     try {
       const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      const recognition = new SpeechRec();
-      recognition.lang = "en-US";
-      recognition.interimResults = false;
+      const rec = new SpeechRec();
+      rec.lang = "en-US";
+      rec.interimResults = false;
       setIsVoiceSearching(true);
-
-      recognition.onresult = (event: any) => {
-        const transcript = event.results[0][0].transcript;
-        setSearchQuery(transcript);
-        if (!searchHistory.includes(transcript)) {
-          const newHist = [transcript, ...searchHistory.slice(0, 5)];
-          setSearchHistory(newHist);
-          localStorage.setItem("AuraVIP_v45_History", JSON.stringify(newHist));
-        }
+      rec.onresult = (e: any) => {
+        setSearchQuery(e.results[0][0].transcript);
         setIsVoiceSearching(false);
       };
-      recognition.onerror = () => setIsVoiceSearching(false);
-      recognition.onend = () => setIsVoiceSearching(false);
-      recognition.start();
+      rec.onerror = () => setIsVoiceSearching(false);
+      rec.onend = () => setIsVoiceSearching(false);
+      rec.start();
     } catch (e) {
       setIsVoiceSearching(false);
     }
   };
 
-  // Broadcast / Upload Post Submission
-  const handleCreateBroadcast = () => {
-    if (!uploadContent.trim() && !uploadTitle.trim()) {
-      alert("Please provide a title or content for your broadcast.");
-      return;
-    }
-
-    let mediaObj: MediaAttachment | undefined = undefined;
-    if (uploadUrl.trim()) {
-      let mType: MediaAttachment["type"] = "link";
-      if (uploadType === "video" || uploadType === "multi_video") mType = "video";
-      else if (uploadType === "audio" || uploadType === "voice") mType = "audio";
-      else if (uploadType === "pdf") mType = "pdf";
-      else if (uploadType === "image" || uploadType === "multi_image" || uploadType === "thumbnail") mType = "image";
-      else if (uploadType === "zip" || uploadType === "document") mType = "zip";
-
-      mediaObj = {
-        type: mType,
-        url: uploadUrl.trim(),
-        title: uploadTitle.trim() || `${uploadType.toUpperCase()} Attachment`,
-        fileSize: "14.2 MB",
-        duration: mType === "video" || mType === "audio" ? "08:45" : undefined,
-      };
-    }
-
-    const tagsArray = uploadTags.trim()
-      ? uploadTags.split(",").map((t) => (t.trim().startsWith("#") ? t.trim() : `#${t.trim()}`))
-      : ["#AuraVIP", "#Broadcast"];
-
-    const newPost: Post = {
-      id: `aura-broadcast-${Date.now()}`,
-      channelName: profile.name,
-      channelHandle: profile.handle,
-      channelAvatar: profile.avatar,
-      isVerified: true,
-      isVipBadge: true,
-      category: uploadCategory,
-      timestamp: isUploadScheduled ? "Scheduled" : "Just now",
-      isPinned: false,
-      isBookmarked: false,
-      title: uploadTitle.trim() || undefined,
-      content: uploadContent.trim(),
-      codeSnippet: uploadCodeSnippet.trim() ? { language: uploadCodeLang, code: uploadCodeSnippet.trim() } : undefined,
-      media: mediaObj,
-      tags: tagsArray,
-      reactions: { fire: 0, shock: 0, heart: 0, clap: 0, ghost: 0, robot: 0 },
-      userReactions: {},
-      views: 1,
-      downloadsCount: 0,
-      comments: [],
-      isVipOnly: isUploadVipOnly,
-    };
-
-    savePosts([newPost, ...posts]);
-    setIsCreateModalOpen(false);
-    setUploadTitle("");
-    setUploadContent("");
-    setUploadUrl("");
-    setUploadTags("");
-    setUploadCodeSnippet("");
-    alert("⚡ Broadcast dispatched successfully to Aura VIP Secret Lounge!");
-  };
-
-  // AI Studio Hub Generator (12 AI Tools)
+  // AI Studio 4.6 Engine
   const runAiTool = () => {
     if (!aiInputPrompt.trim()) return;
     setIsAiGenerating(true);
@@ -558,58 +612,40 @@ export default function AuraVIPSecretLoungeApp() {
       let result = "";
       switch (aiSelectedTool) {
         case "caption":
-          result = `⚡ VIP EXECUTIVE BROADCAST:\n${aiInputPrompt.toUpperCase()}\n\n🔒 Verified by Aura VIP Syndicate. Zero-Knowledge proofs active.\n\n#AuraVIP #ClassifiedIntel #AI2026 #ExecutiveBrief`;
+          result = `⚡ VIP BROADCAST:\n${aiInputPrompt.toUpperCase()}\n\n🔒 Intelligence Verified by Aura Syndicate.\n\n#AuraVIP #Classified #ExecutiveBrief #FutureMatrix`;
           break;
         case "hashtags":
-          result = `#AuraVIP #${aiInputPrompt.replace(/\s+/g, "")} #Sovereignty #ZeroTrust #DecentralizedTech #FinTechMatrix #QuantumAI #MidjourneyV6`;
+          result = `#AuraVIP #${aiInputPrompt.replace(/\s+/g, "")} #Sovereignty #ZeroTrust #DecentralizedHub #MidjourneyV6 #QuantumAI`;
           break;
         case "title":
-          result = `1. ⚡ THE QUANTUM PROTOCOL: ${aiInputPrompt}\n2. 💎 DECLASSIFIED: Autonomous Neural Architecture for ${aiInputPrompt}\n3. 🔒 EXECUTIVE REPORT: Sovereign Decentralization of ${aiInputPrompt}`;
+          result = `1. ⚡ THE QUANTUM CIPHER: ${aiInputPrompt}\n2. 💎 DECLASSIFIED BLUEPRINT: ${aiInputPrompt}\n3. 🔒 EXECUTIVE MEMORANDUM: ${aiInputPrompt}`;
           break;
-        case "seo":
-          result = `Meta Title: Aura VIP Lounge — ${aiInputPrompt} (Classified)\nMeta Description: Exclusive high-security VIP intelligence report on ${aiInputPrompt}. Stream cinematic media and decrypt sovereign code snippets.\nKeywords: Aura VIP, Telegram Syndicate, ${aiInputPrompt}, Cyber Security`;
-          break;
-        case "prompt":
-          result = `Master System Prompt:\n"You are the Supreme Intelligence Node of Aura VIP Secret Lounge. Analyze '${aiInputPrompt}' with uncompromising cryptographic rigor, concise executive tone, and zero fluff."`;
-          break;
-        case "image_prompt":
-          result = `/imagine prompt: Hyper-detailed 8k volumetric render of ${aiInputPrompt}, dark blue bioluminescent cyberpunk neon, luxury glassmorphism architecture, Unreal Engine 5.4, octane render, cinematic lighting --ar 16:9 --v 6.0 --style raw`;
-          break;
-        case "video_prompt":
-          result = `Runway Gen-3 Alpha Prompt: Cinematic slow panning drone shot of ${aiInputPrompt}, dark ambient blue neon reflections on obsidian glass, anamorphic lens flare, photorealistic 4K 60fps.`;
+        case "midjourney":
+          result = `/imagine prompt: Cinematic 8k hyper-realistic volumetric render of ${aiInputPrompt}, dark blue bioluminescent cyberpunk neon, luxury glassmorphism architecture, Unreal Engine 5.4, octane render, cinematic lighting --ar 16:9 --v 6.0 --style raw`;
           break;
         case "script":
-          result = `[SCENE START - DEEP CYBERPUNK BASS]\nNARRATOR (Cold, Authoritative):\n"Executives, welcome back. Today's classified directive covers: ${aiInputPrompt}."\n[CUT TO QUANTUM CIPHER TELEMETRY]\n"The window of opportunity is narrow. Secure your private keys now."\n[SCENE END]`;
-          break;
-        case "rewrite":
-          result = `Executive Synthesis:\n"${aiInputPrompt}"\n\nOptimized Synthesis: Operating with full sovereign autonomy, our intelligence parameters confirm primary data vectors, delivering bulletproof resilience across high-stakes domains.`;
-          break;
-        case "translate":
-          result = `[Multi-Lingual VIP Dispatch]\nOriginal: ${aiInputPrompt}\n\nEspañol: Directiva ejecutiva de Aura VIP confirmada para '${aiInputPrompt}'.\nDeutsch: Aura VIP Geheim-Direktive für '${aiInputPrompt}' verifiziert.\nFrançais: Directive secrète d'Aura VIP confirmée pour '${aiInputPrompt}'.`;
-          break;
-        case "summary":
-          result = `📋 EXECUTIVE 3-POINT SUMMARY:\n• Vector 1: Strategic alignment achieved for ${aiInputPrompt}.\n• Vector 2: Decentralized sharding mitigated all decryption vectors.\n• Vector 3: Immediate mainnet rollout scheduled.`;
-          break;
-        case "description":
-          result = `Official VIP Release for ${aiInputPrompt}. Featuring ultra-high-definition streaming, waveform audio notes, and downloadable cryptographic whitepapers. Subscribe to Aura VIP Secret Lounge for real-time syndicate telemetry.`;
+          result = `[SCENE START - AMBIENT SYNTH BASS]\nPRESENTER (Calm, Executive):\n"Welcome back, syndicate members. Today we decode: ${aiInputPrompt}."\n[CUT TO QUANTUM CIPHER MATRIX]\n"Secure your cryptographic keys now."\n[SCENE END]`;
           break;
         default:
-          result = `Aura VIP Intelligence Node synthesized output for [${aiInputPrompt}].`;
+          result = `Aura VIP Intelligence Node synthesized output for: [${aiInputPrompt}].`;
       }
       setAiOutputResult(result);
       setIsAiGenerating(false);
-    }, 1100);
+    }, 1000);
   };
 
-  // Filtered Posts Logic
+  // All Uploaded Media Aggregator (For Media Library Tab)
+  const allMediaItems = posts.flatMap((p) => p.attachments || (p.media ? [p.media] : []));
+
+  // Filtered Posts
   const filteredPosts = posts.filter((post) => {
     const matchesCategory = activeCategory === "all" || post.category === activeCategory;
     const matchesMedia =
       mediaFilter === "all" ||
-      (mediaFilter === "video" && post.media?.type === "video") ||
-      (mediaFilter === "audio" && post.media?.type === "audio") ||
-      (mediaFilter === "pdf" && post.media?.type === "pdf") ||
-      (mediaFilter === "image" && (post.media?.type === "image" || post.multiImages)) ||
+      (mediaFilter === "video" && (post.media?.type === "video" || post.attachments?.some((a) => a.type === "video"))) ||
+      (mediaFilter === "audio" && (post.media?.type === "audio" || post.attachments?.some((a) => a.type === "audio"))) ||
+      (mediaFilter === "pdf" && (post.media?.type === "pdf" || post.attachments?.some((a) => a.type === "pdf"))) ||
+      (mediaFilter === "image" && (post.media?.type === "image" || post.attachments?.some((a) => a.type === "image"))) ||
       (mediaFilter === "poll" && post.poll);
     const matchesSearch =
       searchQuery === "" ||
@@ -622,14 +658,14 @@ export default function AuraVIPSecretLoungeApp() {
 
   return (
     <div className="min-h-screen bg-[#030712] text-slate-100 font-sans pb-28 selection:bg-cyan-500 selection:text-black">
-      {/* Background Ambient Aurora Glow */}
+      {/* Background Ambient Glow */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
         <div className="absolute -top-40 -left-40 w-96 h-96 bg-cyan-600/15 rounded-full blur-[140px]" />
         <div className="absolute top-1/3 -right-40 w-96 h-96 bg-blue-600/15 rounded-full blur-[140px]" />
         <div className="absolute -bottom-40 left-1/3 w-96 h-96 bg-indigo-600/15 rounded-full blur-[140px]" />
       </div>
 
-      {/* STICKY TOP TELEGRAM HEADER */}
+      {/* TOP HEADER BAR */}
       <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#030712]/85 border-b border-cyan-900/30 px-4 py-3 shadow-2xl">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -649,12 +685,12 @@ export default function AuraVIPSecretLoungeApp() {
                   Aura VIP Secret Lounge
                 </h1>
                 <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-widest bg-gradient-to-r from-amber-500 to-yellow-400 text-black rounded-full shadow-md">
-                  v4.5 VIP
+                  CMS PRO
                 </span>
               </div>
               <p className="text-[11px] font-medium text-slate-400 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 inline-block" />
-                Exclusive Syndicate Broadcast & Content Hub
+                Sovereign Content Hub & Creator Studio
               </p>
             </div>
           </div>
@@ -663,7 +699,7 @@ export default function AuraVIPSecretLoungeApp() {
             {/* Download Queue Indicator */}
             <button
               onClick={() => setIsDownloadDrawerOpen(true)}
-              className="relative p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/50 transition-all active:scale-95"
+              className="relative p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300 hover:text-cyan-400 transition-all active:scale-95"
               title="Download Manager"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -674,33 +710,23 @@ export default function AuraVIPSecretLoungeApp() {
               )}
             </button>
 
-            {/* Notifications Button */}
-            <button
-              onClick={() => setIsNotificationsOpen(true)}
-              className="relative p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/50 transition-all active:scale-95"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-              </svg>
-              <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center">
-                3
-              </span>
-            </button>
-
             {/* QR Pass */}
             <button
               onClick={() => setIsQRModalOpen(true)}
-              className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/50 transition-all active:scale-95"
+              className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300 hover:text-cyan-400 transition-all active:scale-95"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
               </svg>
             </button>
 
-            {/* Broadcast / Upload Studio Trigger */}
+            {/* Upload & Broadcast Trigger */}
             <button
-              onClick={() => setIsCreateModalOpen(true)}
-              className="px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-black text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-500/25 hover:opacity-90 active:scale-95 transition-all"
+              onClick={() => {
+                setEditingPost(null);
+                setIsUploadModalOpen(true);
+              }}
+              className="px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-black text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-500/25 active:scale-95 transition-all"
             >
               <svg className="w-4 h-4 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
@@ -711,6 +737,186 @@ export default function AuraVIPSecretLoungeApp() {
         </div>
       </header>
 
+      {/* FULL CREATOR CMS BROADCAST & UPLOAD POPUP MODAL */}
+      {isUploadModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto" onClick={() => setIsUploadModalOpen(false)}>
+          <div className="bg-[#0B132B] border border-cyan-500/40 p-5 sm:p-6 rounded-3xl max-w-xl w-full relative shadow-2xl my-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">⚡</span>
+                <h3 className="font-extrabold text-white text-base">
+                  {editingPost ? "Edit Broadcast" : "Broadcast Composer & Device Upload"}
+                </h3>
+              </div>
+              <button onClick={() => setIsUploadModalOpen(false)} className="text-slate-400 hover:text-white">✕</button>
+            </div>
+
+            {/* DRAG & DROP / DEVICE FILE PICKER ZONE */}
+            <div className="mt-4">
+              <p className="text-[11px] font-bold text-cyan-400 mb-1.5">Attach Files From Local Device:</p>
+              <input
+                type="file"
+                ref={deviceFileInputRef}
+                multiple
+                accept="image/*,video/*,audio/*,.pdf,.zip,.rar,.apk,.doc,.docx"
+                onChange={(e) => handleDeviceFileUpload(e.target.files)}
+                className="hidden"
+              />
+              <div
+                onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }}
+                onDragLeave={() => setIsDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(false);
+                  handleDeviceFileUpload(e.dataTransfer.files);
+                }}
+                onClick={() => deviceFileInputRef.current?.click()}
+                className={`p-4 rounded-2xl border-2 border-dashed cursor-pointer transition-all text-center ${
+                  isDragOver ? "border-cyan-400 bg-cyan-950/40" : "border-slate-800 bg-slate-950/60 hover:border-cyan-500/40"
+                }`}
+              >
+                <div className="text-2xl mb-1">📁</div>
+                <p className="text-xs font-bold text-slate-200">Click to Select Files or Drag & Drop</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">Images, Videos, Audio, PDF, Documents, ZIP, APK, RAR</p>
+              </div>
+
+              {/* ATTACHED FILES LIST */}
+              {composerAttachedFiles.length > 0 && (
+                <div className="flex flex-wrap gap-2 mt-2.5">
+                  {composerAttachedFiles.map((file, idx) => (
+                    <div key={idx} className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900 border border-cyan-800/40 text-xs">
+                      <span className="text-cyan-400 truncate max-w-[140px]">{file.title}</span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setComposerAttachedFiles(composerAttachedFiles.filter((_, i) => i !== idx));
+                        }}
+                        className="text-red-400 hover:text-red-200 font-bold ml-1"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* BROADCAST FORM INPUTS */}
+            <div className="space-y-3 mt-4">
+              <input
+                type="text"
+                value={composerTitle}
+                onChange={(e) => setComposerTitle(e.target.value)}
+                placeholder="Broadcast Headline / Subject..."
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+              />
+
+              <textarea
+                value={composerContent}
+                onChange={(e) => setComposerContent(e.target.value)}
+                placeholder="Classified message (Supports Markdown and ||hidden text|| spoilers)..."
+                rows={3}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+              />
+
+              {/* ACTION BUTTON CREATOR */}
+              <div className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800">
+                <p className="text-[11px] font-bold text-slate-300 mb-2">Add Inline Action Buttons (Telegram / Links):</p>
+                <div className="flex gap-2 mb-2">
+                  <input
+                    type="text"
+                    value={newButtonLabel}
+                    onChange={(e) => setNewButtonLabel(e.target.value)}
+                    placeholder="Button Text (e.g. Join VIP)"
+                    className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-100"
+                  />
+                  <input
+                    type="text"
+                    value={newButtonUrl}
+                    onChange={(e) => setNewButtonUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-100"
+                  />
+                  <button
+                    onClick={() => {
+                      if (newButtonLabel && newButtonUrl) {
+                        setComposerButtons([...composerButtons, { label: newButtonLabel, url: newButtonUrl }]);
+                        setNewButtonLabel("");
+                        setNewButtonUrl("");
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-cyan-500 text-black font-bold text-xs"
+                  >
+                    Add
+                  </button>
+                </div>
+                {composerButtons.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {composerButtons.map((btn, idx) => (
+                      <span key={idx} className="px-2.5 py-1 rounded-lg bg-blue-950 border border-blue-500/40 text-xs text-cyan-300 flex items-center gap-1.5">
+                        <span>{btn.label}</span>
+                        <button onClick={() => setComposerButtons(composerButtons.filter((_, i) => i !== idx))} className="text-red-400">✕</button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* CODE BLOCK ATTACHMENT */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-400">Code Snippet (Optional):</span>
+                  <select
+                    value={composerCodeLang}
+                    onChange={(e) => setComposerCodeLang(e.target.value)}
+                    className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-cyan-400"
+                  >
+                    <option value="typescript">TypeScript</option>
+                    <option value="python">Python</option>
+                    <option value="rust">Rust</option>
+                    <option value="solidity">Solidity</option>
+                  </select>
+                </div>
+                <textarea
+                  value={composerCodeSnippet}
+                  onChange={(e) => setComposerCodeSnippet(e.target.value)}
+                  placeholder="// Paste source code here..."
+                  rows={2}
+                  className="w-full bg-[#050B18] border border-slate-800 rounded-xl p-2.5 font-mono text-xs text-emerald-400 focus:outline-none"
+                />
+              </div>
+
+              <input
+                type="text"
+                value={composerTags}
+                onChange={(e) => setComposerTags(e.target.value)}
+                placeholder="Hashtags (comma separated: #AuraVIP, #Quantum, #Leaks)"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+              />
+
+              <div className="flex items-center justify-between pt-1">
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={isComposerVipOnly}
+                    onChange={(e) => setIsComposerVipOnly(e.target.checked)}
+                    className="rounded bg-slate-900 border-slate-700 text-cyan-500"
+                  />
+                  <span>🔒 VIP Members Only</span>
+                </label>
+              </div>
+
+              <button
+                onClick={handlePublishBroadcast}
+                className="w-full mt-2 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-black text-xs uppercase tracking-wider shadow-lg shadow-cyan-500/25 active:scale-95 transition-all"
+              >
+                {editingPost ? "⚡ Update Broadcast" : "⚡ Dispatch Broadcast"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* DOWNLOAD MANAGER DRAWER */}
       {isDownloadDrawerOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex justify-end" onClick={() => setIsDownloadDrawerOpen(false)}>
@@ -718,7 +924,7 @@ export default function AuraVIPSecretLoungeApp() {
             <div className="flex items-center justify-between pb-4 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <span className="text-xl">📥</span>
-                <h3 className="font-bold text-base text-cyan-400">Download Manager</h3>
+                <h3 className="font-bold text-base text-cyan-400">Download Center</h3>
               </div>
               <button onClick={() => setIsDownloadDrawerOpen(false)} className="text-slate-400 hover:text-white">✕</button>
             </div>
@@ -745,31 +951,7 @@ export default function AuraVIPSecretLoungeApp() {
         </div>
       )}
 
-      {/* NOTIFICATIONS DRAWER */}
-      {isNotificationsOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex justify-end" onClick={() => setIsNotificationsOpen(false)}>
-          <div className="w-full max-w-sm bg-[#0B132B] h-full border-l border-cyan-900/40 p-5 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-              <h3 className="font-bold text-base text-cyan-400">VIP Notifications</h3>
-              <button onClick={() => setIsNotificationsOpen(false)} className="text-slate-400 hover:text-white">✕</button>
-            </div>
-            <div className="mt-4 space-y-3">
-              <div className="p-3.5 rounded-xl bg-slate-900/80 border border-cyan-500/30">
-                <p className="text-xs font-bold text-cyan-300">⚡ Quantum Session Verified</p>
-                <p className="text-[11px] text-slate-300 mt-1">Sovereign biometric handshake successful on this device.</p>
-                <span className="text-[9px] text-slate-500 mt-2 block">1 minute ago</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
-                <p className="text-xs font-bold text-amber-400">💎 Creator Revenue Milestone</p>
-                <p className="text-[11px] text-slate-300 mt-1">Your channel surpassed $4,850.00 in syndicate sponsorships.</p>
-                <span className="text-[9px] text-slate-500 mt-2 block">45 minutes ago</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* CHANNEL QR CODE PASS MODAL */}
+      {/* CHANNEL QR PASS MODAL */}
       {isQRModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4" onClick={() => setIsQRModalOpen(false)}>
           <div className="bg-[#0B132B] border border-cyan-500/40 p-6 rounded-3xl max-w-xs w-full text-center relative shadow-2xl" onClick={(e) => e.stopPropagation()}>
@@ -778,7 +960,7 @@ export default function AuraVIPSecretLoungeApp() {
               <div className="w-full h-full bg-[#030712] rounded-[14px] flex items-center justify-center text-cyan-400 font-black text-xl">A</div>
             </div>
             <h3 className="font-extrabold text-white text-base">Scan Aura VIP Pass</h3>
-            <p className="text-xs text-slate-400 mt-1">Instant invite to Aura VIP Secret Lounge</p>
+            <p className="text-xs text-slate-400 mt-1">Direct access to Aura VIP Secret Lounge</p>
             <div className="p-4 bg-white rounded-2xl my-4 inline-block shadow-inner">
               <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=https://my-telegram-app-6lxt.vercel.app" alt="Channel QR" className="w-36 h-36" />
             </div>
@@ -795,149 +977,10 @@ export default function AuraVIPSecretLoungeApp() {
         </div>
       )}
 
-      {/* 13-IN-1 UPLOAD & BROADCAST STUDIO MODAL */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto" onClick={() => setIsCreateModalOpen(false)}>
-          <div className="bg-[#0B132B] border border-cyan-500/40 p-5 sm:p-6 rounded-3xl max-w-lg w-full relative shadow-2xl my-8" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">⚡</span>
-                <h3 className="font-extrabold text-white text-base">Upload & Broadcast Studio</h3>
-              </div>
-              <button onClick={() => setIsCreateModalOpen(false)} className="text-slate-400 hover:text-white">✕</button>
-            </div>
-
-            {/* 13 UPLOAD TYPE CHIPS */}
-            <p className="text-[11px] font-bold text-slate-400 mt-3 mb-2">Select Upload Protocol (All 13 Supported):</p>
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none">
-              {[
-                { id: "post", label: "Post", icon: "📝" },
-                { id: "image", label: "Image", icon: "🖼️" },
-                { id: "multi_image", label: "Multi Images", icon: "📸" },
-                { id: "video", label: "Video", icon: "🎬" },
-                { id: "multi_video", label: "Multi Videos", icon: "🎥" },
-                { id: "audio", label: "Audio", icon: "🎵" },
-                { id: "voice", label: "Voice Note", icon: "🎙️" },
-                { id: "pdf", label: "PDF", icon: "📄" },
-                { id: "document", label: "Documents", icon: "📚" },
-                { id: "zip", label: "ZIP Archive", icon: "📦" },
-                { id: "link", label: "Link", icon: "🔗" },
-                { id: "thumbnail", label: "Thumbnail", icon: "🎨" },
-                { id: "script", label: "Code Script", icon: "💻" },
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  onClick={() => setUploadType(opt.id as any)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border flex items-center gap-1.5 ${
-                    uploadType === opt.id
-                      ? "bg-cyan-500 text-black border-cyan-400 shadow-md shadow-cyan-500/25"
-                      : "bg-slate-900/80 text-slate-300 border-slate-800 hover:border-slate-700"
-                  }`}
-                >
-                  <span>{opt.icon}</span>
-                  <span>{opt.label}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* FORM INPUTS */}
-            <div className="space-y-3 mt-3">
-              <input
-                type="text"
-                value={uploadTitle}
-                onChange={(e) => setUploadTitle(e.target.value)}
-                placeholder="Broadcast Headline / File Title..."
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-              />
-
-              <textarea
-                value={uploadContent}
-                onChange={(e) => setUploadContent(e.target.value)}
-                placeholder="Write your classified message (Use ||text|| for click-to-reveal spoilers)..."
-                rows={3}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-              />
-
-              {uploadType !== "post" && uploadType !== "script" && (
-                <input
-                  type="text"
-                  value={uploadUrl}
-                  onChange={(e) => setUploadUrl(e.target.value)}
-                  placeholder={`Direct URL for ${uploadType} (MP4, MP3, PDF, JPG, ZIP)...`}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-                />
-              )}
-
-              {uploadType === "script" && (
-                <div className="space-y-2">
-                  <div className="flex gap-2">
-                    <select
-                      value={uploadCodeLang}
-                      onChange={(e) => setUploadCodeLang(e.target.value)}
-                      className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-cyan-400 focus:outline-none"
-                    >
-                      <option value="typescript">TypeScript</option>
-                      <option value="python">Python</option>
-                      <option value="rust">Rust</option>
-                      <option value="solidity">Solidity</option>
-                      <option value="bash">Bash</option>
-                    </select>
-                  </div>
-                  <textarea
-                    value={uploadCodeSnippet}
-                    onChange={(e) => setUploadCodeSnippet(e.target.value)}
-                    placeholder="// Paste raw source code here..."
-                    rows={3}
-                    className="w-full bg-[#050B18] border border-slate-800 rounded-xl p-3 font-mono text-xs text-emerald-400 focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
-              )}
-
-              <input
-                type="text"
-                value={uploadTags}
-                onChange={(e) => setUploadTags(e.target.value)}
-                placeholder="Hashtags (comma separated: #AuraVIP, #Quantum, #Leaks)"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-              />
-
-              {/* VIP / SCHEDULE TOGGLES */}
-              <div className="flex items-center justify-between pt-2">
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={isUploadVipOnly}
-                    onChange={(e) => setIsUploadVipOnly(e.target.checked)}
-                    className="rounded bg-slate-900 border-slate-700 text-cyan-500"
-                  />
-                  <span>🔒 VIP Founders Only</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={isUploadScheduled}
-                    onChange={(e) => setIsUploadScheduled(e.target.checked)}
-                    className="rounded bg-slate-900 border-slate-700 text-cyan-500"
-                  />
-                  <span>⏱️ Schedule Post</span>
-                </label>
-              </div>
-
-              <button
-                onClick={handleCreateBroadcast}
-                className="w-full mt-3 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-black text-xs uppercase tracking-wider shadow-lg shadow-cyan-500/25 active:scale-95 transition-all"
-              >
-                ⚡ Publish Broadcast
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MAIN WRAPPER */}
+      {/* MAIN CONTAINER */}
       <main className="max-w-4xl mx-auto px-4 pt-4 relative z-10">
         
-        {/* UNIVERSAL SEARCH BAR & VOICE SEARCH */}
+        {/* UNIVERSAL SEARCH & VOICE SEARCH */}
         <div className="relative mb-3">
           <div className="relative flex items-center">
             <svg className="w-5 h-5 text-slate-400 absolute left-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1013,7 +1056,7 @@ export default function AuraVIPSecretLoungeApp() {
         </div>
 
         {/* ======================================================== */}
-        {/* VIEW: MAIN FEED */}
+        {/* VIEW: MAIN FEED WITH CREATOR POST MANAGEMENT */}
         {/* ======================================================== */}
         {activeTab === "feed" && (
           <div className="space-y-5">
@@ -1021,7 +1064,7 @@ export default function AuraVIPSecretLoungeApp() {
               <div className="text-center py-16 bg-slate-900/40 rounded-3xl border border-slate-800">
                 <p className="text-4xl mb-2">🔍</p>
                 <p className="font-bold text-slate-300">No broadcasts found</p>
-                <p className="text-xs text-slate-500 mt-1">Try another search keyword or change media filter.</p>
+                <p className="text-xs text-slate-500 mt-1">Try another search keyword or create a broadcast.</p>
               </div>
             ) : (
               filteredPosts.map((post) => (
@@ -1031,7 +1074,7 @@ export default function AuraVIPSecretLoungeApp() {
                     post.isPinned ? "border-amber-500/40 shadow-amber-500/5" : "border-cyan-900/30 hover:border-cyan-500/40"
                   }`}
                 >
-                  {/* PINNED BADGE */}
+                  {/* PINNED BANNER */}
                   {post.isPinned && (
                     <div className="bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-transparent px-4 py-1.5 border-b border-amber-500/20 flex items-center justify-between text-[11px] font-extrabold text-amber-400">
                       <span className="flex items-center gap-1.5">
@@ -1044,7 +1087,7 @@ export default function AuraVIPSecretLoungeApp() {
                   )}
 
                   <div className="p-4 sm:p-5">
-                    {/* POST HEADER */}
+                    {/* POST HEADER & 3-DOT CREATOR MENU */}
                     <div className="flex items-center justify-between gap-3 mb-3.5">
                       <div className="flex items-center gap-3">
                         <img src={post.channelAvatar} alt={post.channelName} className="w-11 h-11 rounded-2xl object-cover ring-2 ring-cyan-500/30" />
@@ -1066,17 +1109,53 @@ export default function AuraVIPSecretLoungeApp() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1">
+                      {/* CREATOR ACTION MENU */}
+                      <div className="relative">
                         <button
-                          onClick={() => toggleBookmark(post.id)}
-                          className={`p-2 rounded-xl transition-all ${
-                            post.isBookmarked ? "text-amber-400 bg-amber-500/10" : "text-slate-400 hover:text-slate-200"
-                          }`}
+                          onClick={() => setActivePostMenuId(activePostMenuId === post.id ? null : post.id)}
+                          className="p-2 rounded-xl text-slate-400 hover:text-white bg-slate-900/60 border border-slate-800 transition-all"
                         >
-                          <svg className="w-5 h-5" fill={post.isBookmarked ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-                          </svg>
+                          •••
                         </button>
+
+                        {activePostMenuId === post.id && (
+                          <div className="absolute right-0 top-10 z-30 w-44 rounded-2xl bg-[#081022] border border-cyan-500/40 shadow-2xl p-1.5 text-xs font-bold space-y-1">
+                            <button
+                              onClick={() => handleEditPost(post)}
+                              className="w-full text-left px-3 py-2 rounded-xl text-cyan-300 hover:bg-slate-800 flex items-center gap-2"
+                            >
+                              <span>✏️</span> Edit Broadcast
+                            </button>
+                            <button
+                              onClick={() => handleTogglePin(post.id)}
+                              className="w-full text-left px-3 py-2 rounded-xl text-amber-300 hover:bg-slate-800 flex items-center gap-2"
+                            >
+                              <span>📌</span> {post.isPinned ? "Unpin Post" : "Pin Post"}
+                            </button>
+                            <button
+                              onClick={() => handleDuplicatePost(post)}
+                              className="w-full text-left px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800 flex items-center gap-2"
+                            >
+                              <span>📋</span> Duplicate
+                            </button>
+                            <button
+                              onClick={() => {
+                                navigator.clipboard.writeText(`https://my-telegram-app-6lxt.vercel.app/#${post.id}`);
+                                alert("Broadcast link copied to clipboard!");
+                                setActivePostMenuId(null);
+                              }}
+                              className="w-full text-left px-3 py-2 rounded-xl text-slate-200 hover:bg-slate-800 flex items-center gap-2"
+                            >
+                              <span>🔗</span> Copy Link
+                            </button>
+                            <button
+                              onClick={() => handleDeletePost(post.id)}
+                              className="w-full text-left px-3 py-2 rounded-xl text-red-400 hover:bg-red-950/60 flex items-center gap-2"
+                            >
+                              <span>🗑️</span> Delete Post
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -1087,7 +1166,7 @@ export default function AuraVIPSecretLoungeApp() {
                       </h2>
                     )}
 
-                    {/* POST CONTENT WITH SPOILER SUPPORT */}
+                    {/* POST CONTENT WITH SPOILERS */}
                     <div className="text-xs sm:text-sm text-slate-200 leading-relaxed mb-4 whitespace-pre-line">
                       {post.content.includes("||") ? (
                         <>
@@ -1144,12 +1223,12 @@ export default function AuraVIPSecretLoungeApp() {
                       </div>
                     )}
 
-                    {/* MEDIA ENGINE ATTACHMENT */}
+                    {/* MEDIA ATTACHMENTS (VIDEO / AUDIO / PDF / ZIP) */}
                     {post.media && (
                       <div className="mb-4">
-                        {/* VIDEO ATTACHMENT WITH ADVANCED ENGINE */}
+                        {/* VIDEO ATTACHMENT */}
                         {post.media.type === "video" && (
-                          <div className="rounded-2xl overflow-hidden bg-black border border-slate-800 relative group shadow-2xl">
+                          <div className="rounded-2xl overflow-hidden bg-black border border-slate-800 relative shadow-2xl">
                             <video
                               src={post.media.url}
                               controls
@@ -1164,7 +1243,7 @@ export default function AuraVIPSecretLoungeApp() {
                                   onClick={() => setVideoPlaybackRate((r) => (r === 2.0 ? 1.0 : r + 0.25))}
                                   className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-bold text-cyan-400"
                                 >
-                                  {videoPlaybackRate}x Speed
+                                  {videoPlaybackRate}x
                                 </button>
                                 <button
                                   onClick={() => setVideoQuality((q) => (q === "1080p" ? "4K" : q === "4K" ? "720p" : "1080p"))}
@@ -1173,23 +1252,17 @@ export default function AuraVIPSecretLoungeApp() {
                                   {videoQuality}
                                 </button>
                                 <button
-                                  onClick={() => setVideoRotation((rot) => (rot + 90) % 360)}
-                                  className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-bold text-slate-300"
-                                >
-                                  Rotate
-                                </button>
-                                <button
                                   onClick={() => triggerDownload({ title: post.media!.title, url: post.media!.url, type: "video" })}
                                   className="px-2 py-0.5 rounded bg-cyan-500/20 text-[10px] font-bold text-cyan-300 hover:bg-cyan-500 hover:text-black"
                                 >
-                                  Save
+                                  Direct Download
                                 </button>
                               </div>
                             </div>
                           </div>
                         )}
 
-                        {/* AUDIO ATTACHMENT WITH ANIMATED WAVEFORM */}
+                        {/* AUDIO ATTACHMENT */}
                         {post.media.type === "audio" && (
                           <div className="p-4 rounded-2xl bg-gradient-to-r from-slate-900 via-[#0B1528] to-slate-900 border border-cyan-500/30 shadow-lg">
                             <div className="flex items-center justify-between mb-2">
@@ -1242,26 +1315,44 @@ export default function AuraVIPSecretLoungeApp() {
                           </div>
                         )}
 
-                        {/* PDF / DOCUMENT ATTACHMENT */}
-                        {post.media.type === "pdf" && (
+                        {/* PDF / ZIP / DOCUMENT ATTACHMENT */}
+                        {(post.media.type === "pdf" || post.media.type === "zip" || post.media.type === "document") && (
                           <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between hover:border-cyan-500/40 transition-all">
                             <div className="flex items-center gap-3">
                               <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-400 font-bold text-lg">
-                                📄
+                                {post.media.type === "zip" ? "📦" : "📄"}
                               </div>
                               <div>
                                 <p className="text-xs font-bold text-slate-200">{post.media.title}</p>
-                                <p className="text-[10px] text-slate-400 font-mono">{post.media.fileSize || "PDF Document"}</p>
+                                <p className="text-[10px] text-slate-400 font-mono">{post.media.fileSize || "Attachment"}</p>
                               </div>
                             </div>
                             <button
-                              onClick={() => triggerDownload({ title: post.media!.title, url: post.media!.url, fileSize: post.media!.fileSize, type: "pdf" })}
+                              onClick={() => triggerDownload({ title: post.media!.title, url: post.media!.url, fileSize: post.media!.fileSize, type: post.media!.type })}
                               className="px-3.5 py-1.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-xs font-bold hover:bg-cyan-500 hover:text-black transition-all"
                             >
-                              Download
+                              Download Directly
                             </button>
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {/* INLINE TELEGRAM / WEBSITE ACTION BUTTONS */}
+                    {post.actionButtons && post.actionButtons.length > 0 && (
+                      <div className="flex flex-wrap gap-2 mb-4">
+                        {post.actionButtons.map((btn, idx) => (
+                          <a
+                            key={idx}
+                            href={btn.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex-1 min-w-[140px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600/30 to-indigo-600/30 border border-cyan-500/40 text-cyan-300 font-bold text-xs text-center flex items-center justify-center gap-1.5 hover:bg-cyan-500 hover:text-black transition-all"
+                          >
+                            <span>{btn.icon || "🔗"}</span>
+                            <span>{btn.label}</span>
+                          </a>
+                        ))}
                       </div>
                     )}
 
@@ -1317,7 +1408,7 @@ export default function AuraVIPSecretLoungeApp() {
                       ))}
                     </div>
 
-                    {/* TELEGRAM STYLE 6 REACTION BUTTONS */}
+                    {/* TELEGRAM STYLE REACTION BUTTONS */}
                     <div className="flex flex-wrap gap-1.5 pt-3 border-t border-slate-800/80 mb-3">
                       {[
                         { type: "fire", emoji: "🔥", count: post.reactions.fire },
@@ -1345,7 +1436,7 @@ export default function AuraVIPSecretLoungeApp() {
                       })}
                     </div>
 
-                    {/* COMMENTS TOGGLE & TELEMETRY */}
+                    {/* COMMENTS TOGGLE & VIEWS */}
                     <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
                       <button
                         onClick={() => setActiveCommentPostId(activeCommentPostId === post.id ? null : post.id)}
@@ -1361,7 +1452,7 @@ export default function AuraVIPSecretLoungeApp() {
                       </span>
                     </div>
 
-                    {/* EXPANDED COMMENTS DRAWER */}
+                    {/* EXPANDED COMMENTS SECTION */}
                     {activeCommentPostId === post.id && (
                       <div className="mt-4 pt-4 border-t border-slate-800/80 space-y-3">
                         <div className="flex gap-2">
@@ -1373,7 +1464,20 @@ export default function AuraVIPSecretLoungeApp() {
                             className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
                           />
                           <button
-                            onClick={() => handleAddComment(post.id)}
+                            onClick={() => {
+                              if (!newCommentText.trim()) return;
+                              const comm: Comment = {
+                                id: `comm_${Date.now()}`,
+                                author: profile.name,
+                                avatar: profile.avatar,
+                                content: newCommentText.trim(),
+                                timestamp: "Just now",
+                                isVip: true,
+                              };
+                              const updated = posts.map((p) => p.id === post.id ? { ...p, comments: [comm, ...p.comments] } : p);
+                              savePosts(updated);
+                              setNewCommentText("");
+                            }}
                             className="px-4 py-2 rounded-xl bg-cyan-500 text-black font-extrabold text-xs shadow-md"
                           >
                             Reply
@@ -1404,7 +1508,48 @@ export default function AuraVIPSecretLoungeApp() {
         )}
 
         {/* ======================================================== */}
-        {/* VIEW: AI STUDIO HUB (12 TOOLS) */}
+        {/* VIEW: MEDIA LIBRARY HUB (ALL UPLOADED ASSETS) */}
+        {/* ======================================================== */}
+        {activeTab === "media_library" && (
+          <div className="space-y-4">
+            <div className="p-5 rounded-3xl bg-[#0B132B]/80 border border-cyan-900/40 backdrop-blur-xl">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h2 className="text-base font-black text-white">Sovereign Media Library</h2>
+                  <p className="text-xs text-slate-400">All uploaded media assets from your broadcasts.</p>
+                </div>
+                <span className="text-xs font-mono font-bold text-cyan-400 bg-cyan-950 px-3 py-1 rounded-xl border border-cyan-800/40">
+                  {allMediaItems.length} Assets
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {allMediaItems.map((item, idx) => (
+                  <div key={idx} className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between">
+                    <div className="flex items-center gap-2.5 overflow-hidden">
+                      <span className="text-xl">
+                        {item.type === "video" ? "🎬" : item.type === "audio" ? "🎵" : item.type === "pdf" ? "📄" : "📦"}
+                      </span>
+                      <div className="overflow-hidden">
+                        <p className="text-xs font-bold text-slate-200 truncate">{item.title}</p>
+                        <p className="text-[10px] text-slate-400 font-mono">{item.fileSize || item.type.toUpperCase()}</p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => triggerDownload({ title: item.title, url: item.url, fileSize: item.fileSize, type: item.type })}
+                      className="px-3 py-1.5 rounded-xl bg-cyan-500/20 text-cyan-300 font-bold text-xs hover:bg-cyan-500 hover:text-black transition-all"
+                    >
+                      Download
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* VIEW: AI STUDIO HUB */}
         {/* ======================================================== */}
         {activeTab === "ai_studio" && (
           <div className="space-y-4">
@@ -1414,26 +1559,18 @@ export default function AuraVIPSecretLoungeApp() {
                   ✨
                 </div>
                 <div>
-                  <h2 className="text-base font-black text-cyan-300">Aura AI Intelligence Hub 4.5</h2>
-                  <p className="text-xs text-slate-400">12 AI Models: Copy, Viral Tags, Midjourney, Video Prompts & Code.</p>
+                  <h2 className="text-base font-black text-cyan-300">Aura AI Intelligence Studio 4.6</h2>
+                  <p className="text-xs text-slate-400">Generate executive broadcasts, viral tags, Midjourney prompts & scripts.</p>
                 </div>
               </div>
 
-              {/* 12 AI TOOLS GRID */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 mb-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
                 {[
-                  { id: "caption", label: "VIP Caption", icon: "📢" },
+                  { id: "caption", label: "VIP Broadcast", icon: "📢" },
                   { id: "hashtags", label: "Viral #Tags", icon: "#️⃣" },
                   { id: "title", label: "Title Generator", icon: "🏷️" },
-                  { id: "seo", label: "SEO & Metadata", icon: "🌐" },
-                  { id: "prompt", label: "System Prompt", icon: "🧠" },
-                  { id: "image_prompt", label: "Midjourney v6", icon: "🎨" },
-                  { id: "video_prompt", label: "Video Prompt", icon: "🎬" },
+                  { id: "midjourney", label: "Midjourney v6", icon: "🎨" },
                   { id: "script", label: "Podcast Script", icon: "🎙️" },
-                  { id: "rewrite", label: "Executive Rewrite", icon: "💎" },
-                  { id: "translate", label: "VIP Translate", icon: "🌍" },
-                  { id: "summary", label: "3-Point Summary", icon: "📋" },
-                  { id: "description", label: "Release Info", icon: "📄" },
                 ].map((tool) => (
                   <button
                     key={tool.id}
@@ -1445,7 +1582,7 @@ export default function AuraVIPSecretLoungeApp() {
                     }`}
                   >
                     <p className="text-base mb-1">{tool.icon}</p>
-                    <p className="font-extrabold truncate">{tool.label}</p>
+                    <p className="font-extrabold">{tool.label}</p>
                   </button>
                 ))}
               </div>
@@ -1453,7 +1590,7 @@ export default function AuraVIPSecretLoungeApp() {
               <textarea
                 value={aiInputPrompt}
                 onChange={(e) => setAiInputPrompt(e.target.value)}
-                placeholder="Enter your concept, seed prompt, or raw message here..."
+                placeholder="Enter your seed idea, concept, or raw message here..."
                 rows={4}
                 className="w-full bg-slate-950 border border-slate-800 rounded-2xl p-3.5 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500 mb-3"
               />
@@ -1494,7 +1631,7 @@ export default function AuraVIPSecretLoungeApp() {
           <div className="space-y-4">
             <div className="p-5 rounded-3xl bg-[#0B132B]/80 border border-cyan-900/40 backdrop-blur-xl">
               <h2 className="text-base font-extrabold text-white mb-1">Creator Intelligence Telemetry</h2>
-              <p className="text-xs text-slate-400 mb-4">Real-time monetization, audience reach and channel growth.</p>
+              <p className="text-xs text-slate-400 mb-4">Real-time monetization, storage telemetry and channel growth.</p>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
                 <div className="p-4 rounded-2xl bg-slate-900/80 border border-emerald-500/30">
@@ -1513,9 +1650,9 @@ export default function AuraVIPSecretLoungeApp() {
                   <p className="text-[9px] text-purple-400 mt-1">100% verified</p>
                 </div>
                 <div className="p-4 rounded-2xl bg-slate-900/80 border border-amber-500/30">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase">Downloads</p>
-                  <p className="text-lg sm:text-xl font-black text-amber-400 mt-1">{profile.totalDownloads.toLocaleString()}</p>
-                  <p className="text-[9px] text-amber-400 mt-1">Encrypted payloads</p>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase">Vault Storage</p>
+                  <p className="text-lg sm:text-xl font-black text-amber-400 mt-1">{(profile.storageUsedMB / 1024).toFixed(1)} GB</p>
+                  <p className="text-[9px] text-amber-400 mt-1">of 5.0 GB limit</p>
                 </div>
               </div>
 
@@ -1607,16 +1744,6 @@ export default function AuraVIPSecretLoungeApp() {
               <p className="text-xs text-slate-400 mb-4">Two-factor authentication, database backups, and device telemetry.</p>
 
               <div className="space-y-3">
-                <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-slate-800 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-slate-200">Two-Factor Authentication (2FA)</p>
-                    <p className="text-[10px] text-slate-400">Biometric & hardware passkey protection</p>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-xs font-bold">
-                    Enabled
-                  </span>
-                </div>
-
                 <button
                   onClick={() => {
                     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({ posts, profile }));
@@ -1634,7 +1761,7 @@ export default function AuraVIPSecretLoungeApp() {
 
                 <button
                   onClick={() => {
-                    if (confirm("Reset Aura VIP Secret Lounge to initial factory defaults?")) {
+                    if (confirm("Reset Aura VIP Secret Lounge to factory defaults?")) {
                       localStorage.clear();
                       setPosts(INITIAL_POSTS);
                       setProfile(INITIAL_PROFILE);
@@ -1652,13 +1779,12 @@ export default function AuraVIPSecretLoungeApp() {
 
       </main>
 
-      {/* ======================================================== */}
       {/* BOTTOM TELEGRAM DOCK NAVIGATION */}
-      {/* ======================================================== */}
       <nav className="fixed bottom-0 left-0 right-0 z-40 backdrop-blur-2xl bg-[#030712]/90 border-t border-cyan-900/30 px-2 py-2">
         <div className="max-w-lg mx-auto flex items-center justify-around">
           {[
             { id: "feed", label: "Feed", icon: "🔥" },
+            { id: "media_library", label: "Library", icon: "📁" },
             { id: "ai_studio", label: "AI Studio", icon: "✨" },
             { id: "analytics", label: "Analytics", icon: "📊" },
             { id: "profile", label: "Profile", icon: "👤" },
