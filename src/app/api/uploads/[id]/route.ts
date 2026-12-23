@@ -15,7 +15,7 @@ export async function GET(
     .where(eq(uploads.id, id))
     .limit(1);
 
-  if (!row) {
+  if (!row || typeof row.data !== 'string' || !row.data || !row.mimeType) {
     return new Response("Not found", { status: 404 });
   }
 

@@ -1,52 +1,66 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import QRCode from 'qrcode';
+import {
+  idbGet,
+  idbSet,
+  idbDelete,
+  formatBytes,
+  fileToDataUrl,
+} from '@/lib/vaultStorage';
 
-// ==========================================
-// AURA VIP SECRET LOUNGE - VERSION 6.0
-// ENTERPRISE CREATOR CMS PLATFORM (NEXT.JS + TS)
-// [PART 1 OF 2]
-// ==========================================
-
-export type NavTab = 
-  | 'feed' 
-  | 'vault' 
-  | 'video_studio' 
-  | 'ai_studio' 
-  | 'downloads' 
-  | 'analytics' 
-  | 'profile' 
+export type NavTab =
+  | 'feed'
+  | 'vault'
+  | 'video_studio'
+  | 'ai_studio'
+  | 'downloads'
+  | 'analytics'
+  | 'profile'
   | 'security';
 
 export type FeedSubFilter = 'all' | 'trending' | 'following' | 'saved' | 'drafts';
 
-export type VaultCategory = 
-  | 'all' 
-  | 'recent' 
-  | 'favorites' 
-  | 'trash' 
-  | 'video' 
-  | 'audio' 
-  | 'image' 
-  | 'document' 
-  | 'code' 
+export type VaultCategory =
+  | 'all'
+  | 'recent'
+  | 'favorites'
+  | 'trash'
+  | 'video'
+  | 'audio'
+  | 'image'
+  | 'document'
+  | 'code'
   | 'archive';
 
 export interface VaultFile {
   id: string;
   name: string;
   category: 'video' | 'audio' | 'image' | 'document' | 'code' | 'archive';
+  mimeType?: string;
   sizeBytes: number;
   sizeFormatted: string;
   uploadedAt: string;
   timestamp: number;
   url: string;
+  remoteUrl?: string;
   isStarred: boolean;
   isDeleted: boolean;
   deletedAt?: number;
   folder?: string;
+  notes?: string;
   downloadCount: number;
-  fileBlob?: Blob;
+}
+
+export interface DownloadRecord {
+  id: string;
+  fileId: string;
+  fileName: string;
+  sizeFormatted: string;
+  timestamp: number;
+  timeLabel: string;
+  action: 'download' | 'share' | 'copy';
 }
 
 export interface ThreadedComment {
@@ -64,6 +78,7 @@ export interface BroadcastPost {
   authorHandle: string;
   authorBadge: string;
   authorAvatar: string;
+  isOwner?: boolean;
   isPinned: boolean;
   isDraft: boolean;
   title: string;
@@ -87,10 +102,7 @@ export interface BroadcastPost {
     isQuiz: boolean;
     correctOptionIndex?: number;
     userVotedIndex?: number;
-    options: {
-      text: string;
-      votes: number;
-    }[];
+    options: { text: string; votes: number }[];
   };
   mediaUrl?: string;
   mediaType?: 'image' | 'video' | 'audio';
@@ -101,6 +113,7 @@ export interface UserProfile {
   displayName: string;
   handle: string;
   roleBadge: string;
+  isOwner?: boolean;
   bio: string;
   website: string;
   avatarUrl: string;
@@ -135,170 +148,105 @@ export interface NotificationItem {
   type: 'system' | 'upload' | 'social' | 'security';
 }
 
-// Initial DB Seed Data
+const DEFAULT_AVATAR_SVG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#2563eb"/></linearGradient></defs><rect width="200" height="200" fill="#071124"/><circle cx="100" cy="76" r="36" fill="url(#g)"/><path d="M40 176c8-36 32-52 60-52s52 16 60 52" fill="url(#g)" opacity="0.85"/></svg>'
+  );
+
+const DEFAULT_COVER_SVG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#030712"/><stop offset="50%" stop-color="#082f49"/><stop offset="100%" stop-color="#0c4a6e"/></linearGradient></defs><rect width="1200" height="400" fill="url(#bg)"/><circle cx="240" cy="120" r="180" fill="#22d3ee" opacity="0.12"/><circle cx="960" cy="280" r="220" fill="#3b82f6" opacity="0.14"/></svg>'
+  );
+
 const DEFAULT_PROFILE: UserProfile = {
-  displayName: "Aura VIP Founder",
-  handle: "@aurafounder",
-  roleBadge: "FOUNDER & CHIEF CREATOR",
-  bio: "Architect of Bioluminescent Cybernetic VIP Networks. Engineering next-generation streaming & decentralized creator infrastructure.",
-  website: "https://my-telegram-app-6lxt.vercel.app",
-  avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
-  coverUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80",
+  displayName: 'Aura VIP Founder',
+  handle: '@aurafounder',
+  roleBadge: 'FOUNDER & CHIEF CREATOR',
+  isOwner: true,
+  bio: 'Owner & Architect of Aura VIP Secret Lounge. Sovereign creator workspace for media, vault storage & AI production.',
+  website: 'https://my-telegram-app-6lxt.vercel.app',
+  avatarUrl: DEFAULT_AVATAR_SVG,
+  coverUrl: DEFAULT_COVER_SVG,
   socials: {
-    telegram: "https://t.me/AuraVIPSecretLounge",
-    youtube: "https://youtube.com/@AuraVIPLounge",
-    discord: "https://discord.gg/auravip",
-    twitter: "https://x.com/AuraVIPLounge",
-    instagram: "https://instagram.com/auraviplounge",
-    github: "https://github.com/mramdalif782-create/my-telegram-app",
-    patreon: "https://patreon.com/AuraVIP",
-    tiktok: "https://tiktok.com/@auraviplounge",
-    facebook: "https://facebook.com/AuraVIPSecretLounge"
-  }
+    telegram: 'https://t.me/AuraVIPSecretLounge',
+    youtube: 'https://youtube.com/@AuraVIPLounge',
+    discord: 'https://discord.gg/auravip',
+    twitter: 'https://x.com/AuraVIPLounge',
+    instagram: 'https://instagram.com/auraviplounge',
+    github: 'https://github.com/mramdalif782-create/my-telegram-app',
+    patreon: 'https://patreon.com/AuraVIP',
+    tiktok: 'https://tiktok.com/@auraviplounge',
+    facebook: 'https://facebook.com/AuraVIPSecretLounge',
+  },
 };
 
-const DEFAULT_VAULT_FILES: VaultFile[] = [
-  {
-    id: "f-1",
-    name: "Aura_Master_Document_v6.pdf",
-    category: "document",
-    sizeBytes: 12582912,
-    sizeFormatted: "12.0 MB",
-    uploadedAt: "10 mins ago",
-    timestamp: Date.now() - 1000 * 60 * 10,
-    url: "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
-    isStarred: true,
-    isDeleted: false,
-    folder: "Confidential",
-    downloadCount: 342
-  },
-  {
-    id: "f-2",
-    name: "Cybernetic_VIP_Masterclass.mp4",
-    category: "video",
-    sizeBytes: 157286400,
-    sizeFormatted: "150.0 MB",
-    uploadedAt: "2 hours ago",
-    timestamp: Date.now() - 1000 * 60 * 120,
-    url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-    isStarred: true,
-    isDeleted: false,
-    folder: "Video Masterclasses",
-    downloadCount: 1890
-  },
-  {
-    id: "f-3",
-    name: "Synthwave_Neural_BGM_Theme.mp3",
-    category: "audio",
-    sizeBytes: 8388608,
-    sizeFormatted: "8.0 MB",
-    uploadedAt: "1 day ago",
-    timestamp: Date.now() - 1000 * 60 * 1440,
-    url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
-    isStarred: false,
-    isDeleted: false,
-    folder: "Audio Tracks",
-    downloadCount: 512
-  }
-];
-
-const DEFAULT_BROADCASTS: BroadcastPost[] = [
-  {
-    id: "post-1",
-    author: "Aura VIP Founder",
-    authorHandle: "@aurafounder",
-    authorBadge: "FOUNDER & CHIEF CREATOR",
-    authorAvatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
-    isPinned: true,
-    isDraft: false,
-    title: "⚡ Aura VIP Secret Lounge v6.0 Enterprise Architecture Deployed",
-    contentMarkdown: "Welcome VIPs to **Aura VIP Secret Lounge v6.0**! 🔥\n\nExperience **16 Autonomous AI Engines**, Pro Video Studio with Speed Multipliers (0.5x - 2.0x), Persistent Floating Audio Player, Instant Recycle Bin Vault, and 4K Thumbnail Creator.\n\n||Secret Founder Access Code: AURA-NEON-2025-VIP||",
-    tags: ["AuraVIP", "Architecture", "Cyberpunk", "Enterprise"],
-    createdAt: "Just now",
-    timestamp: Date.now(),
-    views: 4892,
-    bookmarks: 840,
-    isBookmarked: true,
-    userReaction: "rocket",
-    reactions: {
-      rocket: 1240,
-      like: 852,
-      heart: 934,
-      fire: 1102,
-      dislike: 4
-    },
-    poll: {
-      question: "Which v6.0 Autonomous Module gives you the highest creator leverage?",
-      isQuiz: true,
-      correctOptionIndex: 1,
-      options: [
-        { text: "Pro Video Player & Floating Audio Scrubber", votes: 340 },
-        { text: "16 Autonomous AI Creative Intelligence Engines", votes: 980 },
-        { text: "4K Canva Thumbnail & Trimmer Studio", votes: 412 },
-        { text: "Cloud Vault Recycle Bin & Backup Engine", votes: 290 }
-      ]
-    },
-    mediaUrl: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80",
-    mediaType: "image",
-    comments: [
-      {
-        id: "c-1",
-        author: "Marcus Vance",
-        avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
-        content: "The Pro Video Player speed multiplier and 16 AI engines are extraordinary! Pure cyberpunk perfection.",
-        timestamp: "5 mins ago",
-        replies: [
-          {
-            id: "c-1-1",
-            author: "Aura VIP Founder",
-            avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
-            content: "Thank you Marcus! The audio engine now supports full background playback while navigating tabs.",
-            timestamp: "2 mins ago"
-          }
-        ]
-      }
-    ]
-  }
-];
-
 const DEFAULT_AUDIT_LOGS: AuditLog[] = [
-  { id: "log-1", action: "System Initialized: Aura v6.0 Production Engine", category: "system", timestamp: "Just now", status: "SUCCESS" },
-  { id: "log-2", action: "IndexedDB Object Store Verified (aura_v5_store)", category: "auth", timestamp: "1 min ago", status: "SUCCESS" },
-  { id: "log-3", action: "Pro Floating Audio Player Synchronized", category: "upload", timestamp: "3 mins ago", status: "SUCCESS" }
+  {
+    id: 'log-1',
+    action: 'Aura v6.0 Production Engine Initialized',
+    category: 'system',
+    timestamp: new Date().toLocaleTimeString(),
+    status: 'SUCCESS',
+  },
 ];
 
 export default function AuraVIPSecretLoungeV6() {
-  // Navigation State
   const [activeTab, setActiveTab] = useState<NavTab>('feed');
   const [feedFilter, setFeedFilter] = useState<FeedSubFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  
-  // Notification Drawer
-  const [isNotifOpen, setIsNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([
-    { id: "n-1", title: "v6.0 Update Live", message: "All 16 AI Engines and Video Speed Controllers are synchronized.", time: "2m ago", isRead: false, type: "system" },
-    { id: "n-2", title: "Direct Download Ready", message: "Your direct cloud pipeline is ready for high-speed downloads.", time: "15m ago", isRead: false, type: "upload" }
-  ]);
+  const [isOnline, setIsOnline] = useState<boolean>(true);
 
-  // Profile State
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editProfileForm, setEditProfileForm] = useState<UserProfile>(DEFAULT_PROFILE);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
 
-  // Vault / File Manager State
-  const [vaultFiles, setVaultFiles] = useState<VaultFile[]>(DEFAULT_VAULT_FILES);
+  const [vaultFiles, setVaultFiles] = useState<VaultFile[]>([]);
   const [vaultCategory, setVaultCategory] = useState<VaultCategory>('all');
   const [selectedFolder, setSelectedFolder] = useState<string>('all');
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+  const audioInputRef = useRef<HTMLInputElement>(null);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
+  const zipInputRef = useRef<HTMLInputElement>(null);
+  const docInputRef = useRef<HTMLInputElement>(null);
+  const postMediaInputRef = useRef<HTMLInputElement>(null);
+  const jsonImportInputRef = useRef<HTMLInputElement>(null);
 
-  // Broadcast & Social Feed State
-  const [posts, setPosts] = useState<BroadcastPost[]>(DEFAULT_BROADCASTS);
+  const [previewFile, setPreviewFile] = useState<VaultFile | null>(null);
+  const [previewTextContent, setPreviewTextContent] = useState<string>('');
+  const [qrModalData, setQrModalData] = useState<{
+    file: VaultFile;
+    dataUrl: string;
+    shareUrl: string;
+  } | null>(null);
+  const [fileActionModal, setFileActionModal] = useState<{
+    mode: 'rename' | 'edit' | 'move' | 'copy';
+    file: VaultFile;
+    name: string;
+    folder: string;
+    notes: string;
+  } | null>(null);
+
+  const [downloadHistory, setDownloadHistory] = useState<DownloadRecord[]>([]);
+  const [selectedStudioVideoId, setSelectedStudioVideoId] = useState<string>('');
+
+  const [posts, setPosts] = useState<BroadcastPost[]>([]);
   const [newPostTitle, setNewPostTitle] = useState('');
   const [newPostContent, setNewPostContent] = useState('');
   const [newPostTags, setNewPostTags] = useState('');
   const [newPostMediaUrl, setNewPostMediaUrl] = useState('');
+  const [newPostMediaType, setNewPostMediaType] = useState<'image' | 'video' | 'audio'>('image');
   const [isPollCreatorOpen, setIsPollCreatorOpen] = useState(false);
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollIsQuiz, setPollIsQuiz] = useState(false);
@@ -312,40 +260,25 @@ export default function AuraVIPSecretLoungeV6() {
   const [activeReplyBox, setActiveReplyBox] = useState<string | null>(null);
   const [revealedSpoilers, setRevealedSpoilers] = useState<{ [key: string]: boolean }>({});
 
-  // Floating Audio Player State
-  const [audioSrc, setAudioSrc] = useState<string>("https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3");
-  const [audioTitle, setAudioTitle] = useState<string>("Synthwave Neural VIP Audio");
-  const [isAudioPlaying, setIsAudioPlaying] = useState<boolean>(false);
-  const [audioProgress, setAudioProgress] = useState<number>(0);
-  const [audioDuration, setAudioDuration] = useState<number>(0);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  // Pro Video Player State
   const [videoPlaybackRate, setVideoPlaybackRate] = useState<number>(1.0);
   const proVideoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Synchronize playbackRate via useEffect to ensure 100% clean TypeScript JSX compilation
   useEffect(() => {
     if (proVideoRef.current) {
       proVideoRef.current.playbackRate = videoPlaybackRate;
     }
-  }, [videoPlaybackRate]);
+  }, [videoPlaybackRate, selectedStudioVideoId]);
 
-  // AI Studio State (16 Engines)
   const [aiEngine, setAiEngine] = useState<string>('caption');
   const [aiInputPrompt, setAiInputPrompt] = useState<string>('');
   const [aiOutputResult, setAiOutputResult] = useState<string>('');
   const [isAiLoading, setIsAiLoading] = useState<boolean>(false);
 
-  // 4K Canva Studio State
-  const [thumbHeadline, setThumbHeadline] = useState("AURA VIP SECRET LOUNGE");
-  const [thumbSubtitle, setThumbSubtitle] = useState("EXCLUSIVE CREATOR CMS v6.0");
+  const [thumbHeadline, setThumbHeadline] = useState('AURA VIP SECRET LOUNGE');
+  const [thumbSubtitle, setThumbSubtitle] = useState('CREATOR STUDIO v6.0');
   const [thumbTheme, setThumbTheme] = useState<'cyan' | 'gold' | 'crimson' | 'purple' | 'emerald'>('cyan');
 
-  // Audit Logs & Security
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(DEFAULT_AUDIT_LOGS);
-
-  // Toast System
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -353,266 +286,689 @@ export default function AuraVIPSecretLoungeV6() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Add audit log helper
-  const addAuditLog = (action: string, category: AuditLog['category'], status: AuditLog['status'] = 'SUCCESS') => {
+  const addAuditLog = (
+    action: string,
+    category: AuditLog['category'],
+    status: AuditLog['status'] = 'SUCCESS'
+  ) => {
     const newLog: AuditLog = {
-      id: `log-${Date.now()}`,
+      id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       action,
       category,
       timestamp: new Date().toLocaleTimeString(),
-      status
+      status,
     };
-    setAuditLogs(prev => [newLog, ...prev.slice(0, 49)]);
+    setAuditLogs((prev) => {
+      const next = [newLog, ...prev.slice(0, 49)];
+      try {
+        localStorage.setItem('aura_v6_logs', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   };
 
-  // ==========================================
-  // INDEXEDDB + LOCALSTORAGE PERSISTENCE ENGINE
-  // ==========================================
-  const DB_NAME = 'AuraVIPSecretLoungeDB_v5';
-  const STORE_NAME = 'aura_v5_store';
+  const pushNotification = (
+    title: string,
+    message: string,
+    type: NotificationItem['type'] = 'system'
+  ) => {
+    const item: NotificationItem = {
+      id: `n-${Date.now()}`,
+      title,
+      message,
+      time: new Date().toLocaleTimeString(),
+      isRead: false,
+      type,
+    };
+    setNotifications((prev) => [item, ...prev.slice(0, 29)]);
+  };
 
   useEffect(() => {
-    try {
-      const savedProfile = localStorage.getItem('aura_v6_profile');
-      if (savedProfile) {
-        const parsed = JSON.parse(savedProfile);
-        setProfile(parsed);
-        setEditProfileForm(parsed);
-      }
-      const savedVault = localStorage.getItem('aura_v6_vault');
-      if (savedVault) setVaultFiles(JSON.parse(savedVault));
-      const savedPosts = localStorage.getItem('aura_v6_posts');
-      if (savedPosts) setPosts(JSON.parse(savedPosts));
-    } catch (e) {
-      console.warn("Storage hydration fallback used", e);
-    }
-
-    if (typeof window !== 'undefined' && 'indexedDB' in window) {
-      const request = indexedDB.open(DB_NAME, 1);
-      request.onupgradeneeded = (event: any) => {
-        const db = event.target.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME);
-        }
-      };
-      request.onsuccess = (event: any) => {
-        const db = event.target.result;
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const store = tx.objectStore(STORE_NAME);
-        const getProfile = store.get('user_profile');
-        getProfile.onsuccess = () => {
-          if (getProfile.result) {
-            setProfile(getProfile.result);
-            setEditProfileForm(getProfile.result);
-          }
-        };
-      };
-    }
+    if (typeof window === 'undefined') return;
+    setIsOnline(navigator.onLine);
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
   }, []);
 
-  const saveAllToStorage = (updatedProfile?: UserProfile, updatedVault?: VaultFile[], updatedPosts?: BroadcastPost[]) => {
+  useEffect(() => {
+    let active = true;
+    const hydrate = async () => {
+      try {
+        const idbProfile = await idbGet<UserProfile>('user_profile');
+        const lsProfile = localStorage.getItem('aura_v6_profile');
+        const resolvedProfile = idbProfile || (lsProfile ? JSON.parse(lsProfile) : null);
+        if (resolvedProfile && active) {
+          const safeProfile: UserProfile = {
+            ...DEFAULT_PROFILE,
+            ...resolvedProfile,
+            isOwner: true,
+            socials: { ...DEFAULT_PROFILE.socials, ...(resolvedProfile.socials || {}) },
+          };
+          setProfile(safeProfile);
+          setEditProfileForm(safeProfile);
+        }
+
+        const idbVault = await idbGet<VaultFile[]>('vault_files');
+        const lsVault = localStorage.getItem('aura_v6_vault');
+        const rawVault: VaultFile[] = idbVault || (lsVault ? JSON.parse(lsVault) : []);
+        if (Array.isArray(rawVault) && active) {
+          const hydratedVault = await Promise.all(
+            rawVault.map(async (f) => {
+              const blob = await idbGet<Blob>(`vault_blob_${f.id}`);
+              if (blob instanceof Blob) {
+                return { ...f, url: URL.createObjectURL(blob) };
+              }
+              return f;
+            })
+          );
+          setVaultFiles(hydratedVault);
+          const firstVid = hydratedVault.find((v) => v.category === 'video' && !v.isDeleted);
+          if (firstVid) setSelectedStudioVideoId(firstVid.id);
+        }
+
+        const idbPosts = await idbGet<BroadcastPost[]>('broadcast_posts');
+        const lsPosts = localStorage.getItem('aura_v6_posts');
+        const rawPosts = idbPosts || (lsPosts ? JSON.parse(lsPosts) : []);
+        if (Array.isArray(rawPosts) && active) {
+          setPosts(rawPosts);
+        }
+
+        const idbHistory = await idbGet<DownloadRecord[]>('download_history');
+        const lsHistory = localStorage.getItem('aura_v6_dl_history');
+        const rawHistory = idbHistory || (lsHistory ? JSON.parse(lsHistory) : []);
+        if (Array.isArray(rawHistory) && active) {
+          setDownloadHistory(rawHistory);
+        }
+
+        const lsLogs = localStorage.getItem('aura_v6_logs');
+        if (lsLogs && active) {
+          const parsedLogs = JSON.parse(lsLogs);
+          if (Array.isArray(parsedLogs) && parsedLogs.length > 0) {
+            setAuditLogs(parsedLogs);
+          }
+        }
+      } catch (e) {
+        console.warn('Hydration fallback:', e);
+      }
+    };
+    hydrate();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const saveAllToStorage = (
+    updatedProfile?: UserProfile,
+    updatedVault?: VaultFile[],
+    updatedPosts?: BroadcastPost[],
+    updatedHistory?: DownloadRecord[]
+  ) => {
     try {
       if (updatedProfile) {
-        localStorage.setItem('aura_v6_profile', JSON.stringify(updatedProfile));
-        if (typeof window !== 'undefined' && 'indexedDB' in window) {
-          const req = indexedDB.open(DB_NAME, 1);
-          req.onsuccess = (e: any) => {
-            const db = e.target.result;
-            const tx = db.transaction(STORE_NAME, 'readwrite');
-            tx.objectStore(STORE_NAME).put(updatedProfile, 'user_profile');
-          };
-        }
+        const safe = { ...updatedProfile, isOwner: true };
+        idbSet('user_profile', safe);
+        try {
+          localStorage.setItem('aura_v6_profile', JSON.stringify(safe));
+        } catch {}
       }
       if (updatedVault) {
-        localStorage.setItem('aura_v6_vault', JSON.stringify(updatedVault));
+        const serializable = updatedVault.map((f) => ({
+          ...f,
+          url: f.url.startsWith('blob:') ? f.remoteUrl || '' : f.url,
+        }));
+        idbSet('vault_files', serializable);
+        try {
+          localStorage.setItem('aura_v6_vault', JSON.stringify(serializable));
+        } catch {}
       }
       if (updatedPosts) {
-        localStorage.setItem('aura_v6_posts', JSON.stringify(updatedPosts));
+        idbSet('broadcast_posts', updatedPosts);
+        try {
+          localStorage.setItem('aura_v6_posts', JSON.stringify(updatedPosts));
+        } catch {}
+      }
+      if (updatedHistory) {
+        idbSet('download_history', updatedHistory);
+        try {
+          localStorage.setItem('aura_v6_dl_history', JSON.stringify(updatedHistory));
+        } catch {}
       }
     } catch (e) {
-      console.error("Error saving state:", e);
+      console.error('Error saving state:', e);
     }
   };
 
-  // ==========================================
-  // FLOATING AUDIO ENGINE
-  // ==========================================
-  const togglePlayAudio = (url?: string, title?: string) => {
-    if (url && url !== audioSrc) {
-      setAudioSrc(url);
-      setAudioTitle(title || "Aura VIP Audio Track");
-      setIsAudioPlaying(true);
-      if (audioRef.current) {
-        audioRef.current.src = url;
-        audioRef.current.play();
-      }
-      showToast(`🎵 Streaming: ${title || "Audio Track"}`);
+  const renderOwnerBadges = (isOwnerFlag: boolean = true, compact: boolean = false) => {
+    if (!isOwnerFlag) return null;
+    const sz = compact ? 'text-[9px] px-1.5 py-0.5' : 'text-[10px] px-2 py-0.5';
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1 align-middle">
+        <span
+          title="Verified Owner"
+          className={`${sz} inline-flex items-center gap-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/60 font-bold`}
+        >
+          <svg className="w-3 h-3 fill-sky-400" viewBox="0 0 24 24">
+            <path d="M12 2l2.4 2.2 3.2-.3 1.1 3 2.8 1.6-.6 3.2 1.6 2.8-2.4 2.1.3 3.2-3 1.1-1.6 2.8-3.2-.6L12 24l-2.4-2.2-3.2.3-1.1-3-2.8-1.6.6-3.2L1.5 11.5l2.4-2.1-.3-3.2 3-1.1L8.2 2.3l3.2.6L12 2zm-1.2 13.7l5.4-5.4-1.4-1.4-4 4-1.8-1.8-1.4 1.4 3.2 3.2z" />
+          </svg>
+          {!compact && <span>Verified</span>}
+        </span>
+        <span
+          title="Founder"
+          className={`${sz} inline-flex items-center gap-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/50 font-bold`}
+        >
+          👑 Founder
+        </span>
+        <span
+          title="Creator"
+          className={`${sz} inline-flex items-center gap-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/50 font-bold`}
+        >
+          ⚡ Creator
+        </span>
+        <span
+          title="Premium Diamond"
+          className={`${sz} inline-flex items-center gap-1 rounded-full bg-violet-500/20 text-violet-200 border border-violet-400/50 font-bold`}
+        >
+          💎 Premium
+        </span>
+      </span>
+    );
+  };
+
+  const handleProfileImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'avatar' | 'cover'
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select a valid image file.');
       return;
     }
-
-    if (audioRef.current) {
-      if (isAudioPlaying) {
-        audioRef.current.pause();
-        setIsAudioPlaying(false);
-      } else {
-        audioRef.current.play();
-        setIsAudioPlaying(true);
-      }
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      const nextForm = {
+        ...editProfileForm,
+        [target === 'avatar' ? 'avatarUrl' : 'coverUrl']: dataUrl,
+      };
+      const nextProfile = {
+        ...profile,
+        isOwner: true,
+        [target === 'avatar' ? 'avatarUrl' : 'coverUrl']: dataUrl,
+      };
+      setEditProfileForm(nextForm);
+      setProfile(nextProfile);
+      saveAllToStorage(nextProfile);
+      addAuditLog(`Updated ${target} image`, 'edit', 'SUCCESS');
+      showToast(target === 'avatar' ? 'Profile avatar updated!' : 'Cover banner updated!');
+    } catch {
+      showToast('Failed to read image file.');
     }
   };
 
-  const handleAudioTimeUpdate = () => {
-    if (audioRef.current) {
-      setAudioProgress(audioRef.current.currentTime);
-      setAudioDuration(audioRef.current.duration || 0);
-    }
+  const detectCategory = (file: File): VaultFile['category'] => {
+    const type = file.type.toLowerCase();
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (type.startsWith('video/') || ['mp4', 'mkv', 'mov', 'webm', 'avi'].includes(ext)) return 'video';
+    if (type.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a', 'flac'].includes(ext)) return 'audio';
+    if (type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'].includes(ext)) return 'image';
+    if (['zip', 'rar', '7z', 'tar', 'gz', 'apk'].includes(ext) || type.includes('zip')) return 'archive';
+    if (['ts', 'tsx', 'js', 'jsx', 'json', 'py', 'html', 'css', 'sql', 'md'].includes(ext)) return 'code';
+    return 'document';
   };
 
-  const handleAudioSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseFloat(e.target.value);
-    setAudioProgress(val);
-    if (audioRef.current) {
-      audioRef.current.currentTime = val;
-    }
-  };
-
-  // ==========================================
-  // VAULT & FILE MANAGER ACTIONS
-  // ==========================================
-  const handleLocalFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLocalFileUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    forcedFolder?: string
+  ) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
+    const selected = Array.from(files);
+    e.target.value = '';
+    setIsUploading(true);
 
-    const newFiles: VaultFile[] = [];
-    Array.from(files).forEach((file, index) => {
-      let cat: VaultFile['category'] = 'document';
-      const type = file.type.toLowerCase();
-      const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    try {
+      const newFiles: VaultFile[] = [];
+      for (let index = 0; index < selected.length; index++) {
+        const file = selected[index];
+        const id = `f-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`;
+        const cat = detectCategory(file);
+        const blobUrl = URL.createObjectURL(file);
 
-      if (type.startsWith('video/') || ['mp4', 'mkv', 'mov', 'webm'].includes(ext)) cat = 'video';
-      else if (type.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a'].includes(ext)) cat = 'audio';
-      else if (type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) cat = 'image';
-      else if (['zip', 'rar', '7z', 'tar', 'gz', 'apk'].includes(ext)) cat = 'archive';
-      else if (['ts', 'tsx', 'js', 'jsx', 'json', 'py', 'html', 'css', 'sql'].includes(ext)) cat = 'code';
+        await idbSet(`vault_blob_${id}`, file);
 
-      const fileBlobUrl = URL.createObjectURL(file);
-      const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+        let remoteUrl: string | undefined;
+        if (file.size <= 11 * 1024 * 1024 && navigator.onLine) {
+          try {
+            const form = new FormData();
+            form.append('file', file);
+            const res = await fetch('/api/uploads', { method: 'POST', body: form });
+            if (res.ok) {
+              const data = await res.json();
+              if (data?.url && data?.persisted === true) remoteUrl = data.url;
+            }
+          } catch {}
+        }
 
-      newFiles.push({
-        id: `f-${Date.now()}-${index}`,
-        name: file.name,
-        category: cat,
-        sizeBytes: file.size,
-        sizeFormatted: `${sizeMB} MB`,
-        uploadedAt: "Just now",
-        timestamp: Date.now(),
-        url: fileBlobUrl,
-        isStarred: false,
-        isDeleted: false,
-        folder: "Direct Uploads",
-        downloadCount: 0,
-        fileBlob: file
-      });
-    });
+        newFiles.push({
+          id,
+          name: file.name,
+          category: cat,
+          mimeType: file.type || 'application/octet-stream',
+          sizeBytes: file.size,
+          sizeFormatted: formatBytes(file.size),
+          uploadedAt: new Date().toLocaleString([], {
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          timestamp: Date.now(),
+          url: blobUrl,
+          remoteUrl,
+          isStarred: false,
+          isDeleted: false,
+          folder: forcedFolder || (selectedFolder !== 'all' ? selectedFolder : 'Direct Uploads'),
+          downloadCount: 0,
+        });
+      }
 
-    const updated = [...newFiles, ...vaultFiles];
-    setVaultFiles(updated);
-    saveAllToStorage(undefined, updated, undefined);
-    addAuditLog(`Uploaded ${files.length} file(s) into Cloud Vault`, 'upload', 'SUCCESS');
-    showToast(`✅ ${files.length} file(s) uploaded successfully!`);
-    setIsUploadModalOpen(false);
+      const updated = [...newFiles, ...vaultFiles];
+      setVaultFiles(updated);
+      saveAllToStorage(undefined, updated);
+      const firstVid = newFiles.find((v) => v.category === 'video');
+      if (firstVid && !selectedStudioVideoId) setSelectedStudioVideoId(firstVid.id);
+      addAuditLog(`Uploaded ${newFiles.length} file(s) to Vault`, 'upload', 'SUCCESS');
+      pushNotification('Upload Complete', `${newFiles.length} file(s) stored in Vault.`, 'upload');
+      showToast(`${newFiles.length} file(s) uploaded & saved!`);
+      setIsUploadModalOpen(false);
+    } catch (err) {
+      console.error(err);
+      showToast('Upload failed. Please try again.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const toggleStarFile = (id: string) => {
-    const updated = vaultFiles.map(f => f.id === id ? { ...f, isStarred: !f.isStarred } : f);
+    const updated = vaultFiles.map((f) => (f.id === id ? { ...f, isStarred: !f.isStarred } : f));
     setVaultFiles(updated);
-    saveAllToStorage(undefined, updated, undefined);
-    showToast("⭐ Favorites updated");
+    saveAllToStorage(undefined, updated);
+    showToast('Favorites updated');
   };
 
   const moveToTrash = (id: string) => {
-    const updated = vaultFiles.map(f => f.id === id ? { ...f, isDeleted: true, deletedAt: Date.now() } : f);
+    const target = vaultFiles.find((f) => f.id === id);
+    const updated = vaultFiles.map((f) =>
+      f.id === id ? { ...f, isDeleted: true, deletedAt: Date.now() } : f
+    );
     setVaultFiles(updated);
-    saveAllToStorage(undefined, updated, undefined);
-    addAuditLog(`File moved to Recycle Bin (${id})`, 'delete', 'WARNING');
-    showToast("🗑️ Moved to Recycle Bin");
+    saveAllToStorage(undefined, updated);
+    addAuditLog(`Moved "${target?.name || id}" to Trash`, 'delete', 'WARNING');
+    showToast('Moved to Trash');
   };
 
   const restoreFromTrash = (id: string) => {
-    const updated = vaultFiles.map(f => f.id === id ? { ...f, isDeleted: false, deletedAt: undefined } : f);
+    const target = vaultFiles.find((f) => f.id === id);
+    const updated = vaultFiles.map((f) =>
+      f.id === id ? { ...f, isDeleted: false, deletedAt: undefined } : f
+    );
     setVaultFiles(updated);
-    saveAllToStorage(undefined, updated, undefined);
-    addAuditLog(`File restored from Trash (${id})`, 'upload', 'SUCCESS');
-    showToast("♻️ File restored from Recycle Bin");
+    saveAllToStorage(undefined, updated);
+    addAuditLog(`Restored "${target?.name || id}" from Trash`, 'upload', 'SUCCESS');
+    showToast('File restored');
   };
 
-  const purgePermanently = (id: string) => {
-    const updated = vaultFiles.filter(f => f.id !== id);
+  const purgePermanently = async (id: string) => {
+    const target = vaultFiles.find((f) => f.id === id);
+    if (target?.url.startsWith('blob:')) URL.revokeObjectURL(target.url);
+    await idbDelete(`vault_blob_${id}`);
+    const updated = vaultFiles.filter((f) => f.id !== id);
     setVaultFiles(updated);
-    saveAllToStorage(undefined, updated, undefined);
-    addAuditLog(`Permanently purged file (${id})`, 'delete', 'CRITICAL');
-    showToast("💥 File permanently purged");
+    saveAllToStorage(undefined, updated);
+    addAuditLog(`Permanently deleted "${target?.name || id}"`, 'delete', 'CRITICAL');
+    showToast('File permanently deleted');
   };
 
-  const handleDirectDownload = (file: VaultFile) => {
-    const updated = vaultFiles.map(f => f.id === file.id ? { ...f, downloadCount: f.downloadCount + 1 } : f);
+  const emptyTrash = async () => {
+    const trashed = vaultFiles.filter((f) => f.isDeleted);
+    for (const f of trashed) {
+      if (f.url.startsWith('blob:')) URL.revokeObjectURL(f.url);
+      await idbDelete(`vault_blob_${f.id}`);
+    }
+    const updated = vaultFiles.filter((f) => !f.isDeleted);
     setVaultFiles(updated);
-    saveAllToStorage(undefined, updated, undefined);
+    saveAllToStorage(undefined, updated);
+    addAuditLog(`Emptied Trash (${trashed.length} items)`, 'delete', 'CRITICAL');
+    showToast('Trash emptied');
+  };
+
+  const openFileAction = (
+    mode: 'rename' | 'edit' | 'move' | 'copy',
+    file: VaultFile
+  ) => {
+    setFileActionModal({
+      mode,
+      file,
+      name: mode === 'copy' ? `${file.name.replace(/(\.[^.]+)$/, '')} (Copy)${file.name.includes('.') ? '.' + file.name.split('.').pop() : ''}` : file.name,
+      folder: file.folder || 'Direct Uploads',
+      notes: file.notes || '',
+    });
+  };
+
+  const submitFileAction = async () => {
+    if (!fileActionModal) return;
+    const { mode, file, name, folder, notes } = fileActionModal;
+    const cleanName = name.trim() || file.name;
+    const cleanFolder = folder.trim() || 'Direct Uploads';
+
+    if (mode === 'rename' || mode === 'edit' || mode === 'move') {
+      const updated = vaultFiles.map((f) =>
+        f.id === file.id
+          ? {
+              ...f,
+              name: cleanName,
+              folder: cleanFolder,
+              notes: notes.trim(),
+            }
+          : f
+      );
+      setVaultFiles(updated);
+      saveAllToStorage(undefined, updated);
+      addAuditLog(`${mode.toUpperCase()}: ${cleanName} (${cleanFolder})`, 'edit', 'SUCCESS');
+      showToast(`File ${mode}d successfully`);
+    } else if (mode === 'copy') {
+      const newId = `f-${Date.now()}-cp-${Math.random().toString(36).slice(2, 6)}`;
+      const blob = await idbGet<Blob>(`vault_blob_${file.id}`);
+      let newUrl = file.url;
+      if (blob instanceof Blob) {
+        await idbSet(`vault_blob_${newId}`, blob);
+        newUrl = URL.createObjectURL(blob);
+      }
+      const copyItem: VaultFile = {
+        ...file,
+        id: newId,
+        name: cleanName,
+        folder: cleanFolder,
+        notes: notes.trim(),
+        url: newUrl,
+        timestamp: Date.now(),
+        uploadedAt: 'Just now',
+        downloadCount: 0,
+      };
+      const updated = [copyItem, ...vaultFiles];
+      setVaultFiles(updated);
+      saveAllToStorage(undefined, updated);
+      addAuditLog(`Copied "${file.name}" to "${cleanFolder}"`, 'upload', 'SUCCESS');
+      showToast(`Copied to ${cleanFolder}`);
+    }
+    setFileActionModal(null);
+  };
+
+  const duplicateVaultFile = async (file: VaultFile) => {
+    const newId = `f-${Date.now()}-dup-${Math.random().toString(36).slice(2, 6)}`;
+    const blob = await idbGet<Blob>(`vault_blob_${file.id}`);
+    let newUrl = file.url;
+    if (blob instanceof Blob) {
+      await idbSet(`vault_blob_${newId}`, blob);
+      newUrl = URL.createObjectURL(blob);
+    }
+    const ext = file.name.includes('.') ? `.${file.name.split('.').pop()}` : '';
+    const base = ext ? file.name.slice(0, -ext.length) : file.name;
+    const dup: VaultFile = {
+      ...file,
+      id: newId,
+      name: `${base} (Copy)${ext}`,
+      url: newUrl,
+      timestamp: Date.now(),
+      uploadedAt: 'Just now',
+      downloadCount: 0,
+    };
+    const updated = [dup, ...vaultFiles];
+    setVaultFiles(updated);
+    saveAllToStorage(undefined, updated);
+    addAuditLog(`Duplicated "${file.name}"`, 'upload', 'SUCCESS');
+    showToast('File duplicated');
+  };
+
+  const getFileShareUrl = (file: VaultFile) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    if (file.remoteUrl) return `${origin}${file.remoteUrl}`;
+    if (file.url && !file.url.startsWith('blob:')) return file.url;
+    return `${origin}/?vaultFile=${encodeURIComponent(file.id)}&name=${encodeURIComponent(file.name)}`;
+  };
+
+  const recordDownloadEvent = (file: VaultFile, action: DownloadRecord['action']) => {
+    const rec: DownloadRecord = {
+      id: `dl-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      fileId: file.id,
+      fileName: file.name,
+      sizeFormatted: file.sizeFormatted,
+      timestamp: Date.now(),
+      timeLabel: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      action,
+    };
+    const nextHistory = [rec, ...downloadHistory.slice(0, 99)];
+    setDownloadHistory(nextHistory);
+    return nextHistory;
+  };
+
+  const handleDirectDownload = async (file: VaultFile) => {
+    let downloadHref = file.url;
+    if (!downloadHref || downloadHref.startsWith('blob:')) {
+      const blob = await idbGet<Blob>(`vault_blob_${file.id}`);
+      if (blob instanceof Blob) {
+        downloadHref = URL.createObjectURL(blob);
+      }
+    }
+    if (!downloadHref && file.remoteUrl) {
+      downloadHref = file.remoteUrl;
+    }
+    if (!downloadHref) {
+      showToast('File binary not available for download.');
+      return;
+    }
+
+    const updatedVault = vaultFiles.map((f) =>
+      f.id === file.id ? { ...f, downloadCount: f.downloadCount + 1 } : f
+    );
+    const nextHistory = recordDownloadEvent(file, 'download');
+    setVaultFiles(updatedVault);
+    saveAllToStorage(undefined, updatedVault, undefined, nextHistory);
 
     const a = document.createElement('a');
-    a.href = file.url;
+    a.href = downloadHref;
     a.download = file.name;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
 
-    addAuditLog(`Direct download triggered: ${file.name}`, 'upload', 'SUCCESS');
-    showToast(`⚡ Downloading: ${file.name}`);
+    addAuditLog(`Downloaded: ${file.name}`, 'upload', 'SUCCESS');
+    showToast(`Downloading: ${file.name}`);
   };
 
+  const copyFileLink = async (file: VaultFile) => {
+    const link = getFileShareUrl(file);
+    try {
+      await navigator.clipboard.writeText(link);
+      const nextHistory = recordDownloadEvent(file, 'copy');
+      saveAllToStorage(undefined, undefined, undefined, nextHistory);
+      showToast('Link copied to clipboard!');
+    } catch {
+      showToast('Unable to copy link.');
+    }
+  };
+
+  const shareVaultFile = async (file: VaultFile) => {
+    const link = getFileShareUrl(file);
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title: file.name,
+          text: `Shared from Aura VIP Secret Lounge: ${file.name} (${file.sizeFormatted})`,
+          url: link,
+        });
+        const nextHistory = recordDownloadEvent(file, 'share');
+        saveAllToStorage(undefined, undefined, undefined, nextHistory);
+        return;
+      } catch {}
+    }
+    await copyFileLink(file);
+  };
+
+  const openQrModal = async (file: VaultFile) => {
+    const shareUrl = getFileShareUrl(file);
+    try {
+      const dataUrl = await QRCode.toDataURL(shareUrl, {
+        width: 320,
+        margin: 2,
+        color: { dark: '#22d3ee', light: '#030712' },
+      });
+      setQrModalData({ file, dataUrl, shareUrl });
+    } catch {
+      showToast('Failed to generate QR code.');
+    }
+  };
+
+  const openPreviewModal = async (file: VaultFile) => {
+    let resolvedUrl = file.url;
+    const blob = await idbGet<Blob>(`vault_blob_${file.id}`);
+    if (blob instanceof Blob) {
+      resolvedUrl = URL.createObjectURL(blob);
+      if (file.category === 'code' || file.name.endsWith('.txt') || file.name.endsWith('.json') || file.name.endsWith('.md')) {
+        try {
+          const text = await blob.text();
+          setPreviewTextContent(text.slice(0, 30000));
+        } catch {
+          setPreviewTextContent('');
+        }
+      } else {
+        setPreviewTextContent('');
+      }
+    } else {
+      setPreviewTextContent('');
+    }
+    setPreviewFile({ ...file, url: resolvedUrl || file.remoteUrl || '' });
+  };
+
+  const activeVaultFiles = useMemo(() => vaultFiles.filter((f) => !f.isDeleted), [vaultFiles]);
+  const trashedVaultFiles = useMemo(() => vaultFiles.filter((f) => f.isDeleted), [vaultFiles]);
+  const vaultFolders = useMemo(() => {
+    const set = new Set<string>(['Direct Uploads', 'Documents', 'Media', 'Archives', 'Confidential']);
+    activeVaultFiles.forEach((f) => {
+      if (f.folder) set.add(f.folder);
+    });
+    return Array.from(set);
+  }, [activeVaultFiles]);
+
+  const totalVaultBytes = useMemo(
+    () => vaultFiles.reduce((acc, f) => acc + (f.sizeBytes || 0), 0),
+    [vaultFiles]
+  );
+  const totalDownloadsCount = useMemo(
+    () => vaultFiles.reduce((acc, f) => acc + (f.downloadCount || 0), 0),
+    [vaultFiles]
+  );
+  const totalPostViews = useMemo(
+    () => posts.reduce((acc, p) => acc + (p.views || 0), 0),
+    [posts]
+  );
+
+  const weeklyActivityBars = useMemo(() => {
+    const days: { day: string; count: number; pct: number }[] = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - i);
+      const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const end = start + 86400000;
+      const count =
+        vaultFiles.filter((f) => f.timestamp >= start && f.timestamp < end).length +
+        posts.filter((p) => p.timestamp >= start && p.timestamp < end).length +
+        downloadHistory.filter((h) => h.timestamp >= start && h.timestamp < end).length;
+      days.push({
+        day: d.toLocaleDateString('en-US', { weekday: 'short' }),
+        count,
+        pct: 0,
+      });
+    }
+    const max = Math.max(1, ...days.map((d) => d.count));
+    return days.map((d) => ({
+      ...d,
+      pct: d.count === 0 ? 8 : Math.round((d.count / max) * 100),
+    }));
+  }, [vaultFiles, posts, downloadHistory]);
+
   const displayedVaultFiles = useMemo(() => {
-    return vaultFiles.filter(f => {
+    return vaultFiles.filter((f) => {
       if (searchQuery.trim() && !f.name.toLowerCase().includes(searchQuery.toLowerCase())) {
         return false;
       }
-      if (vaultCategory === 'trash') {
-        return f.isDeleted;
-      }
+      if (vaultCategory === 'trash') return f.isDeleted;
       if (f.isDeleted) return false;
-
+      if (selectedFolder !== 'all' && (f.folder || 'Direct Uploads') !== selectedFolder) {
+        return false;
+      }
       if (vaultCategory === 'all') return true;
       if (vaultCategory === 'favorites') return f.isStarred;
       if (vaultCategory === 'recent') return Date.now() - f.timestamp < 1000 * 60 * 60 * 48;
       return f.category === vaultCategory;
     });
-  }, [vaultFiles, vaultCategory, searchQuery]);
+  }, [vaultFiles, vaultCategory, selectedFolder, searchQuery]);
 
-  // ==========================================
-  // BROADCAST FEED & SOCIAL INTERACTIONS
-  // ==========================================
+  const handlePostMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const cat = detectCategory(file);
+      if (cat === 'image') {
+        const dataUrl = await fileToDataUrl(file);
+        setNewPostMediaUrl(dataUrl);
+        setNewPostMediaType('image');
+        showToast('Image attached to broadcast');
+      } else if (cat === 'video' || cat === 'audio') {
+        const url = URL.createObjectURL(file);
+        setNewPostMediaUrl(url);
+        setNewPostMediaType(cat);
+        showToast(`${cat} attached to broadcast`);
+      } else {
+        showToast('Attach image, video or audio for broadcast media.');
+      }
+    } catch {
+      showToast('Failed to attach media.');
+    }
+  };
+
   const handleCreatePost = (isDraftMode: boolean = false) => {
     if (!newPostContent.trim() && !newPostTitle.trim()) {
-      showToast("⚠️ Broadcast title or content cannot be empty.");
+      showToast('Broadcast title or content cannot be empty.');
       return;
     }
 
     const tagsArray = newPostTags
       .split(',')
-      .map(t => t.trim().replace(/^#/, ''))
-      .filter(t => t.length > 0);
+      .map((t) => t.trim().replace(/^#/, ''))
+      .filter((t) => t.length > 0);
 
-    let pollObj = undefined;
+    let pollObj: BroadcastPost['poll'] = undefined;
     if (isPollCreatorOpen && pollQuestion.trim()) {
       const opts = [pollOption1, pollOption2, pollOption3, pollOption4]
-        .filter(o => o.trim().length > 0)
-        .map(text => ({ text, votes: 0 }));
+        .filter((o) => o.trim().length > 0)
+        .map((text) => ({ text, votes: 0 }));
 
       if (opts.length >= 2) {
         pollObj = {
           question: pollQuestion,
           isQuiz: pollIsQuiz,
           correctOptionIndex: pollIsQuiz ? pollCorrectIndex : undefined,
-          options: opts
+          options: opts,
         };
       }
     }
@@ -623,21 +979,23 @@ export default function AuraVIPSecretLoungeV6() {
       authorHandle: profile.handle,
       authorBadge: profile.roleBadge,
       authorAvatar: profile.avatarUrl,
+      isOwner: true,
       isPinned: false,
       isDraft: isDraftMode,
-      title: newPostTitle.trim() || "Exclusive VIP Broadcast",
+      title: newPostTitle.trim() || 'VIP Broadcast',
       contentMarkdown: newPostContent.trim(),
-      tags: tagsArray.length > 0 ? tagsArray : ["VIP", "AuraExclusive"],
-      createdAt: "Just now",
+      tags: tagsArray.length > 0 ? tagsArray : ['AuraVIP'],
+      createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       timestamp: Date.now(),
       views: 1,
       bookmarks: 0,
       isBookmarked: false,
-      reactions: { rocket: 1, like: 1, heart: 1, fire: 1, dislike: 0 },
+      reactions: { rocket: 0, like: 0, heart: 0, fire: 0, dislike: 0 },
       poll: pollObj,
       mediaUrl: newPostMediaUrl.trim() || undefined,
-      mediaType: newPostMediaUrl.includes('.mp4') ? 'video' : 'image',
-      comments: []
+      mediaType:
+        newPostMediaType || (newPostMediaUrl.includes('.mp4') ? 'video' : 'image'),
+      comments: [],
     };
 
     const updated = [newPost, ...posts];
@@ -656,11 +1014,22 @@ export default function AuraVIPSecretLoungeV6() {
     setPollOption4('');
 
     addAuditLog(`Created Broadcast: "${newPost.title}"`, 'edit', 'SUCCESS');
-    showToast(isDraftMode ? "📝 Draft saved successfully!" : "🚀 Broadcast published live to VIP Feed!");
+    showToast(isDraftMode ? 'Draft saved!' : 'Broadcast published!');
   };
 
-  const handleToggleReaction = (postId: string, reactionType: 'rocket' | 'like' | 'heart' | 'fire' | 'dislike') => {
-    const updated = posts.map(p => {
+  const handleDeletePost = (postId: string) => {
+    const updated = posts.filter((p) => p.id !== postId);
+    setPosts(updated);
+    saveAllToStorage(undefined, undefined, updated);
+    addAuditLog(`Deleted broadcast (${postId})`, 'delete', 'WARNING');
+    showToast('Broadcast deleted');
+  };
+
+  const handleToggleReaction = (
+    postId: string,
+    reactionType: 'rocket' | 'like' | 'heart' | 'fire' | 'dislike'
+  ) => {
+    const updated = posts.map((p) => {
       if (p.id !== postId) return p;
       const currentReact = p.userReaction;
       const newReactions = { ...p.reactions };
@@ -682,192 +1051,240 @@ export default function AuraVIPSecretLoungeV6() {
   };
 
   const handleVotePoll = (postId: string, optionIndex: number) => {
-    const updated = posts.map(p => {
+    const updated = posts.map((p) => {
       if (p.id !== postId || !p.poll || p.poll.userVotedIndex !== undefined) return p;
-      const newOptions = p.poll.options.map((opt, idx) => idx === optionIndex ? { ...opt, votes: opt.votes + 1 } : opt);
+      const newOptions = p.poll.options.map((opt, idx) =>
+        idx === optionIndex ? { ...opt, votes: opt.votes + 1 } : opt
+      );
       return {
         ...p,
-        poll: {
-          ...p.poll,
-          userVotedIndex: optionIndex,
-          options: newOptions
-        }
+        poll: { ...p.poll, userVotedIndex: optionIndex, options: newOptions },
       };
     });
-
     setPosts(updated);
     saveAllToStorage(undefined, undefined, updated);
-    showToast("🗳️ Vote recorded on VIP Poll");
+    showToast('Vote recorded');
   };
 
   const handleToggleBookmark = (postId: string) => {
-    const updated = posts.map(p => {
+    const updated = posts.map((p) => {
       if (p.id !== postId) return p;
       const isSaved = !p.isBookmarked;
       return {
         ...p,
         isBookmarked: isSaved,
-        bookmarks: isSaved ? p.bookmarks + 1 : Math.max(0, p.bookmarks - 1)
+        bookmarks: isSaved ? p.bookmarks + 1 : Math.max(0, p.bookmarks - 1),
       };
     });
-
     setPosts(updated);
     saveAllToStorage(undefined, undefined, updated);
-    showToast("🔖 Bookmark updated");
+    showToast('Bookmark updated');
   };
 
   const handleAddComment = (postId: string) => {
     const content = commentInputs[postId];
     if (!content || !content.trim()) return;
-
     const newComment: ThreadedComment = {
       id: `c-${Date.now()}`,
       author: profile.displayName,
       avatar: profile.avatarUrl,
       content: content.trim(),
-      timestamp: "Just now",
-      replies: []
+      timestamp: 'Just now',
+      replies: [],
     };
-
-    const updated = posts.map(p => {
-      if (p.id !== postId) return p;
-      return { ...p, comments: [newComment, ...p.comments] };
-    });
-
+    const updated = posts.map((p) =>
+      p.id === postId ? { ...p, comments: [newComment, ...p.comments] } : p
+    );
     setPosts(updated);
     saveAllToStorage(undefined, undefined, updated);
-    setCommentInputs(prev => ({ ...prev, [postId]: '' }));
-    showToast("💬 Comment posted");
+    setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
+    showToast('Comment posted');
   };
 
   const handleAddReply = (postId: string, commentId: string) => {
     const content = replyInputs[commentId];
     if (!content || !content.trim()) return;
-
     const newReply: ThreadedComment = {
       id: `r-${Date.now()}`,
       author: profile.displayName,
       avatar: profile.avatarUrl,
       content: content.trim(),
-      timestamp: "Just now"
+      timestamp: 'Just now',
     };
-
-    const updated = posts.map(p => {
+    const updated = posts.map((p) => {
       if (p.id !== postId) return p;
-      const newComments = p.comments.map(c => {
-        if (c.id !== commentId) return c;
-        return { ...c, replies: [...(c.replies || []), newReply] };
-      });
-      return { ...p, comments: newComments };
+      return {
+        ...p,
+        comments: p.comments.map((c) =>
+          c.id === commentId ? { ...c, replies: [...(c.replies || []), newReply] } : c
+        ),
+      };
     });
-
     setPosts(updated);
     saveAllToStorage(undefined, undefined, updated);
-    setReplyInputs(prev => ({ ...prev, [commentId]: '' }));
+    setReplyInputs((prev) => ({ ...prev, [commentId]: '' }));
     setActiveReplyBox(null);
-    showToast("↩️ Reply sent");
+    showToast('Reply sent');
   };
 
   const displayedPosts = useMemo(() => {
-    return posts.filter(p => {
+    return posts.filter((p) => {
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchTitle = p.title.toLowerCase().includes(q);
         const matchContent = p.contentMarkdown.toLowerCase().includes(q);
-        const matchTag = p.tags.some(t => t.toLowerCase().includes(q));
+        const matchTag = p.tags.some((t) => t.toLowerCase().includes(q));
         if (!matchTitle && !matchContent && !matchTag) return false;
       }
-
       if (feedFilter === 'drafts') return p.isDraft;
       if (p.isDraft) return false;
-
       if (feedFilter === 'all') return true;
-      if (feedFilter === 'trending') return p.views >= 2000 || p.reactions.rocket >= 500;
-      if (feedFilter === 'following') return p.authorHandle.includes('founder');
+      if (feedFilter === 'trending') return p.reactions.rocket + p.reactions.fire + p.reactions.heart >= 1;
+      if (feedFilter === 'following') return Boolean(p.isOwner || p.authorHandle === profile.handle);
       if (feedFilter === 'saved') return p.isBookmarked;
       return true;
     });
-  }, [posts, feedFilter, searchQuery]);
+  }, [posts, feedFilter, searchQuery, profile.handle]);
 
-  // ==========================================
-  // 16 AUTONOMOUS AI CREATIVE ENGINES
-  // ==========================================
   const runAiEngine = () => {
     if (!aiInputPrompt.trim()) {
-      showToast("⚠️ Please provide an input prompt for the AI Engine.");
+      showToast('Please provide an input prompt for the AI Engine.');
       return;
     }
-
     setIsAiLoading(true);
     setAiOutputResult('');
 
     setTimeout(() => {
       let result = '';
       const p = aiInputPrompt.trim();
-
       switch (aiEngine) {
         case 'caption':
-          result = `🔥 [AURA VIP AI CAPTION]\n\n"Unlocking sovereign cybernetic leverage. Step into the bioluminescent future of creation. ⚡"\n\n👇 Drop your thoughts below.\n#AuraVIP #CyberpunkCreator #FutureTech #EliteNetwork`;
+          result = `[CAPTION]\n"${p}"\n\nBuilt for creators in Aura VIP Secret Lounge.\n#AuraVIP #CreatorCMS`;
           break;
         case 'hashtags':
-          result = `#AuraVIP #CyberneticCreator #NeuralNetwork #NextGenTech #ContentStudio #CreatorEconomy #VIPLounge #BioluminescentUI #DarkCyanAesthetics`;
+          result = `#AuraVIP #${p.replace(/[^a-zA-Z0-9]/g, '') || 'Creator'} #ContentStudio #DigitalVault #CreatorEconomy`;
           break;
         case 'seo_title':
-          result = `1. Aura VIP Secret Lounge: The Ultimate Cyberpunk Creator CMS (2025)\n2. How Sovereign Creators Build High-Yield Autonomous VIP Networks\n3. Inside the Secret Architecture of Aura v6.0 Enterprise Studio`;
+          result = `1. ${p}: Complete Guide\n2. How to Master ${p}\n3. ${p} — Pro Workflow`;
           break;
         case 'description':
-          result = `Welcome to the official broadcast of Aura VIP Secret Lounge. In this episode, we unpack the sovereign architecture of decentralized creator platforms, 16 autonomous AI engines, and ultra-fast media streaming.\n\n🔗 Join Secret Lounge: https://t.me/AuraVIPSecretLounge\n⚡ Repository: https://github.com/mramdalif782-create/my-telegram-app`;
+          result = `Official overview for "${p}".\n\nExplore files, media, and updates inside Aura VIP Secret Lounge.`;
           break;
         case 'script':
-          result = `[SCENE START]\n[VISUAL: Deep dark blue studio with bioluminescent cyan neon lights]\nHOST: "Most creators rely on fragile algorithms. Today, we show you how sovereign architecture changes the game forever..."\n[CUT TO: Screen recording of Aura VIP v6.0 Studio]\nHOST: "Notice the instant playback engine and decentralized vault..."\n[SCENE END]`;
+          result = `[INTRO]\nHook: "Here is everything you need to know about ${p}."\n\n[BODY]\nBreak down the core workflow clearly.\n\n[OUTRO]\nShare your feedback below.`;
           break;
         case 'blog':
-          result = `# Sovereign Creator Infrastructure in 2025\n\nIn an era of centralized platform fragility, creators must own their audience, media pipeline, and autonomous AI leverage.\n\n### The 3 Pillars of Autonomous Media\n1. **Direct Vault Pipelines**: Zero ad-interstitial file streaming.\n2. **Multi-Threaded AI Engines**: Infinite content multiplication.\n3. **Cryptographic Identity**: Permanent creator persistence.`;
+          result = `# ${p}\n\n## Overview\nA structured breakdown of ${p} for creators.\n\n## Key Steps\n1. Prepare assets in Vault.\n2. Publish cleanly to your audience.`;
           break;
         case 'rewrite':
-          result = `⚡ Refined Executive Version:\n"${p.replace(/\b(good|nice|cool)\b/gi, 'cybernetically enhanced and extraordinarily sovereign')}"`;
+          result = `Refined Version:\n"${p.charAt(0).toUpperCase() + p.slice(1)}"`;
           break;
         case 'hook':
-          result = `🎣 3 High-Conversion Hooks:\n1. "Stop uploading to traditional platforms before you see this..."\n2. "The secret 16-engine AI studio top creators use in secret."\n3. "How to build a $5,000/mo VIP Lounge on Telegram and Next.js."`;
+          result = `1. "Before you start ${p}, check this workflow."\n2. "The fastest way to organize ${p}."\n3. "3 things I learned working on ${p}."`;
           break;
         case 'translate':
-          result = `🌐 Multilingual Neural Translation:\n\n[Spanish]: "${p} (Traducción Neuronal de Alta Fidelidad)"\n[French]: "${p} (Traduction Neurale Haute Fidelité)"\n[German]: "${p} (Neuronale Hochpräzisionsübersetzung)"\n[Japanese]: "${p} (ニューラル高精度翻訳)"`;
+          result = `Source: "${p}"\n[ES]: "${p}"\n[FR]: "${p}"\n[DE]: "${p}"`;
           break;
         case 'summary':
-          result = `📌 Executive Summary:\n• Core Subject: ${p.slice(0, 50)}...\n• Key Takeaway: Autonomous creator leverage maximized.\n• Action Step: Deploy to production via Aura VIP v6.0.`;
+          result = `Summary:\n• Topic: ${p.slice(0, 80)}\n• Status: Ready to publish.`;
           break;
         case 'thumb_prompt':
-          result = `Photorealistic 8K render of a cybernetic command center, glowing bioluminescent cyan neon circuits, dark obsidian background, hyper-detailed futuristic creator UI, cinematic lighting, Unreal Engine 5 aesthetic --ar 16:9 --v 6.0`;
+          result = `Ultra sharp 16:9 studio thumbnail for "${p}", dark obsidian background with cyan rim lighting, high contrast typography.`;
           break;
         case 'image_prompt':
-          result = `A sovereign cyberpunk creator standing on a glass balcony overlooking a neon cyan metropolis at midnight, sleek holographic displays, volumetric fog, octane render --ar 1:1`;
+          result = `Clean editorial photograph representing "${p}", dark slate environment, subtle cyan neon accents, sharp focus.`;
           break;
         case 'video_prompt':
-          result = `Cinematic drone shot swooping through a dark blue and neon cyan datacenter, glowing data packets streaming through transparent fiber cables, 60fps, 4k resolution`;
+          result = `Smooth 60fps 4K camera pan showcasing "${p}", dark studio lighting, crisp cyan highlights.`;
           break;
         case 'planner':
-          result = `📅 7-Day Autonomous Content Blueprint:\n• Mon: Tech Architecture Breakdown\n• Tue: 16 AI Engine Workflow Demo\n• Wed: Behind-The-Scenes Cloud Vault\n• Thu: Interactive VIP Poll & Quiz\n• Fri: Pro Video Speed Mastery\n• Sat: VIP Community AMA\n• Sun: Weekly Analytics & Revenue Review`;
+          result = `7-Day Plan for "${p}":\nMon: Announcement\nTue: Asset Drop\nWed: Behind the Scenes\nThu: Poll\nFri: Video Release\nSat: Q&A\nSun: Recap`;
           break;
         case 'grammar':
-          result = `✅ Polished & Error-Free Formulation:\n"${p.charAt(0).toUpperCase() + p.slice(1).trim()}."\n\n(Syntax verified, readability score: 98/100)`;
+          result = `Corrected:\n"${p.charAt(0).toUpperCase() + p.slice(1).trim()}${/[.!?]$/.test(p.trim()) ? '' : '.'}"`;
           break;
         case 'code_explainer':
-          result = `💻 Technical Code Breakdown:\nThis architecture handles modular state persistence across IndexedDB with clean fallback mirrors, preventing React hydration mismatches while ensuring zero TypeScript JSX compilation errors.`;
+          result = `Code Analysis for "${p.slice(0, 60)}":\nVerify types, error boundaries, and state persistence before deployment.`;
           break;
         default:
-          result = `AI Engine Output generated for: "${p}"`;
+          result = `Output for: "${p}"`;
       }
-
       setAiOutputResult(result);
       setIsAiLoading(false);
       addAuditLog(`Executed AI Engine (${aiEngine})`, 'ai', 'SUCCESS');
-      showToast("✨ AI Generation Complete!");
-    }, 800);
+      showToast('AI output generated!');
+    }, 350);
+  };
+
+  const exportThumbnailToVault = async () => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1280;
+      canvas.height = 720;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const palettes: Record<typeof thumbTheme, [string, string, string]> = {
+        cyan: ['#030712', '#082f49', '#0e7490'],
+        gold: ['#030712', '#451a03', '#b45309'],
+        crimson: ['#030712', '#4c0519', '#be123c'],
+        purple: ['#030712', '#2e1065', '#7e22ce'],
+        emerald: ['#030712', '#022c22', '#047857'],
+      };
+      const [c1, c2, c3] = palettes[thumbTheme];
+      const grad = ctx.createLinearGradient(0, 720, 1280, 0);
+      grad.addColorStop(0, c1);
+      grad.addColorStop(0.5, c2);
+      grad.addColorStop(1, c3);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1280, 720);
+
+      ctx.fillStyle = '#67e8f9';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.fillText('AURA VIP STUDIO', 72, 92);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 64px sans-serif';
+      ctx.fillText((thumbHeadline || 'HEADLINE').slice(0, 32), 72, 540);
+
+      ctx.fillStyle = '#a5f3fc';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillText((thumbSubtitle || 'SUBTITLE').slice(0, 48), 72, 610);
+
+      canvas.toBlob(async (blob) => {
+        if (!blob) return;
+        const id = `f-${Date.now()}-thumb`;
+        const fileName = `Thumbnail_${Date.now()}.png`;
+        await idbSet(`vault_blob_${id}`, blob);
+        const item: VaultFile = {
+          id,
+          name: fileName,
+          category: 'image',
+          mimeType: 'image/png',
+          sizeBytes: blob.size,
+          sizeFormatted: formatBytes(blob.size),
+          uploadedAt: 'Just now',
+          timestamp: Date.now(),
+          url: URL.createObjectURL(blob),
+          isStarred: false,
+          isDeleted: false,
+          folder: 'Media',
+          downloadCount: 0,
+        };
+        const updated = [item, ...vaultFiles];
+        setVaultFiles(updated);
+        saveAllToStorage(undefined, updated);
+        addAuditLog(`Exported thumbnail "${fileName}" to Vault`, 'upload', 'SUCCESS');
+        showToast('Thumbnail saved to Vault!');
+      }, 'image/png');
+    } catch {
+      showToast('Could not export thumbnail.');
+    }
   };
 
   const renderMarkdown = (text: string) => {
     const spoilerRegex = /\|\|(.*?)\|\|/g;
-    const parts = [];
+    const parts: React.ReactNode[] = [];
     let lastIndex = 0;
     let match;
 
@@ -875,12 +1292,11 @@ export default function AuraVIPSecretLoungeV6() {
       const before = text.substring(lastIndex, match.index);
       const spoilerContent = match[1];
       const key = `${match.index}-${spoilerContent}`;
-
       if (before) parts.push(before);
       parts.push(
         <span
           key={key}
-          onClick={() => setRevealedSpoilers(prev => ({ ...prev, [key]: !prev[key] }))}
+          onClick={() => setRevealedSpoilers((prev) => ({ ...prev, [key]: !prev[key] }))}
           className={`cursor-pointer px-2 py-0.5 rounded transition-all duration-200 select-none ${
             revealedSpoilers[key]
               ? 'bg-cyan-950/80 text-cyan-300 border border-cyan-500/40'
@@ -893,9 +1309,7 @@ export default function AuraVIPSecretLoungeV6() {
       );
       lastIndex = match.index + match[0].length;
     }
-    if (lastIndex < text.length) {
-      parts.push(text.substring(lastIndex));
-    }
+    if (lastIndex < text.length) parts.push(text.substring(lastIndex));
 
     return (
       <div className="whitespace-pre-line leading-relaxed text-slate-200 text-sm md:text-base">
@@ -906,377 +1320,485 @@ export default function AuraVIPSecretLoungeV6() {
 
   const exportDatabaseJSON = () => {
     const backupData = {
-      version: "6.0",
+      version: '6.0',
       exportedAt: new Date().toISOString(),
       profile,
-      vaultFiles,
+      vaultFiles: vaultFiles.map((f) => ({
+        ...f,
+        url: f.url.startsWith('blob:') ? f.remoteUrl || '' : f.url,
+      })),
       posts,
-      auditLogs
+      downloadHistory,
+      auditLogs,
     };
-
     const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `Aura_VIP_Backup_${Date.now()}.json`;
     a.click();
-    showToast("💾 Complete JSON Database Exported!");
+    URL.revokeObjectURL(url);
+    showToast('Complete JSON Backup Exported!');
   };
 
+  const handleImportDatabaseJSON = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      if (data.profile) {
+        const mergedProfile = { ...DEFAULT_PROFILE, ...data.profile, isOwner: true };
+        setProfile(mergedProfile);
+        setEditProfileForm(mergedProfile);
+        saveAllToStorage(mergedProfile);
+      }
+      if (Array.isArray(data.vaultFiles)) {
+        setVaultFiles(data.vaultFiles);
+        saveAllToStorage(undefined, data.vaultFiles);
+      }
+      if (Array.isArray(data.posts)) {
+        setPosts(data.posts);
+        saveAllToStorage(undefined, undefined, data.posts);
+      }
+      if (Array.isArray(data.downloadHistory)) {
+        setDownloadHistory(data.downloadHistory);
+        saveAllToStorage(undefined, undefined, undefined, data.downloadHistory);
+      }
+      addAuditLog('Restored database from JSON backup', 'system', 'SUCCESS');
+      showToast('Backup restored successfully!');
+    } catch {
+      showToast('Invalid JSON backup file.');
+    }
+  };
+
+  const studioVideos = useMemo(
+    () => activeVaultFiles.filter((f) => f.category === 'video'),
+    [activeVaultFiles]
+  );
+
+  const activeStudioVideo = useMemo(
+    () =>
+      studioVideos.find((v) => v.id === selectedStudioVideoId) ||
+      studioVideos[0] ||
+      null,
+    [studioVideos, selectedStudioVideoId]
+  );
+
+  const aiEnginesList = [
+    { id: 'caption', label: 'Caption' },
+    { id: 'hashtags', label: 'Hashtags' },
+    { id: 'seo_title', label: 'SEO Title' },
+    { id: 'description', label: 'Description' },
+    { id: 'script', label: 'Script' },
+    { id: 'blog', label: 'Blog' },
+    { id: 'rewrite', label: 'Rewrite' },
+    { id: 'hook', label: 'Hook' },
+    { id: 'translate', label: 'Translate' },
+    { id: 'summary', label: 'Summarizer' },
+    { id: 'thumb_prompt', label: 'Thumb Prompt' },
+    { id: 'image_prompt', label: 'Image Prompt' },
+    { id: 'video_prompt', label: 'Video Prompt' },
+    { id: 'planner', label: 'Planner' },
+    { id: 'grammar', label: 'Grammar' },
+    { id: 'code_explainer', label: 'Code Explainer' },
+  ];
+
+  const bottomNavItems: { id: NavTab; label: string; icon: string }[] = [
+    { id: 'feed', label: 'Feed', icon: '📡' },
+    { id: 'vault', label: 'Vault', icon: '🗄️' },
+    { id: 'video_studio', label: 'Studio', icon: '🎬' },
+    { id: 'ai_studio', label: 'AI', icon: '🧠' },
+    { id: 'downloads', label: 'Downloads', icon: '⚡' },
+    { id: 'analytics', label: 'Stats', icon: '📊' },
+    { id: 'security', label: 'Security', icon: '🛡️' },
+    { id: 'profile', label: 'Profile', icon: '👑' },
+  ];
 
   return (
-    <div className="min-h-screen bg-[#030712] text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-black antialiased">
-      
-      {/* Hidden Audio Element for Persistent Global Playback */}
-      <audio
-        ref={audioRef}
-        src={audioSrc}
-        onTimeUpdate={handleAudioTimeUpdate}
-        onEnded={() => setIsAudioPlaying(false)}
-      />
-
-      {/* Hidden File & Camera Inputs */}
+    <div className="min-h-screen bg-[#030712] text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-black antialiased overflow-x-hidden">
+      {/* Hidden Real Upload Inputs */}
       <input
         type="file"
         ref={fileInputRef}
-        onChange={handleLocalFileUpload}
+        onChange={(e) => handleLocalFileUpload(e)}
         multiple
         className="hidden"
       />
       <input
         type="file"
         ref={cameraInputRef}
-        onChange={handleLocalFileUpload}
+        onChange={(e) => handleLocalFileUpload(e, 'Media')}
         accept="image/*,video/*"
         capture="environment"
         className="hidden"
       />
+      <input
+        type="file"
+        ref={videoInputRef}
+        onChange={(e) => handleLocalFileUpload(e, 'Media')}
+        accept="video/*"
+        multiple
+        className="hidden"
+      />
+      <input
+        type="file"
+        ref={audioInputRef}
+        onChange={(e) => handleLocalFileUpload(e, 'Media')}
+        accept="audio/*"
+        multiple
+        className="hidden"
+      />
+      <input
+        type="file"
+        ref={pdfInputRef}
+        onChange={(e) => handleLocalFileUpload(e, 'Documents')}
+        accept="application/pdf,.pdf"
+        multiple
+        className="hidden"
+      />
+      <input
+        type="file"
+        ref={zipInputRef}
+        onChange={(e) => handleLocalFileUpload(e, 'Archives')}
+        accept=".zip,.rar,.7z,.tar,.gz,application/zip"
+        multiple
+        className="hidden"
+      />
+      <input
+        type="file"
+        ref={docInputRef}
+        onChange={(e) => handleLocalFileUpload(e, 'Documents')}
+        accept=".pdf,.doc,.docx,.txt,.csv,.xlsx,.ppt,.pptx,.md,.json"
+        multiple
+        className="hidden"
+      />
+      <input
+        type="file"
+        ref={avatarInputRef}
+        onChange={(e) => handleProfileImageUpload(e, 'avatar')}
+        accept="image/*"
+        className="hidden"
+      />
+      <input
+        type="file"
+        ref={coverInputRef}
+        onChange={(e) => handleProfileImageUpload(e, 'cover')}
+        accept="image/*"
+        className="hidden"
+      />
+      <input
+        type="file"
+        ref={postMediaInputRef}
+        onChange={handlePostMediaUpload}
+        accept="image/*,video/*,audio/*"
+        className="hidden"
+      />
+      <input
+        type="file"
+        ref={jsonImportInputRef}
+        onChange={handleImportDatabaseJSON}
+        accept="application/json,.json"
+        className="hidden"
+      />
 
-      {/* ========================================================= */}
-      {/* TOP NAVIGATION BAR                                        */}
-      {/* ========================================================= */}
-      <header className="sticky top-0 z-50 bg-[#030712]/90 backdrop-blur-xl border-b border-cyan-900/30 px-4 md:px-8 py-3.5 flex items-center justify-between shadow-2xl shadow-cyan-950/20">
-        <div className="flex items-center space-x-3 cursor-pointer" onClick={() => setActiveTab('feed')}>
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 via-cyan-400 to-blue-600 p-0.5 shadow-lg shadow-cyan-500/20 flex items-center justify-center">
-            <div className="w-full h-full bg-[#030712] rounded-[10px] flex items-center justify-center font-black text-cyan-400 text-lg tracking-widest">
+      {/* TOP HEADER (NO DUPLICATE NAVIGATION) */}
+      <header className="sticky top-0 z-40 bg-[#030712]/90 backdrop-blur-xl border-b border-cyan-900/30 px-4 md:px-8 py-3 flex items-center justify-between gap-3 shadow-2xl shadow-cyan-950/20">
+        <button
+          type="button"
+          onClick={() => setActiveTab('feed')}
+          className="flex items-center space-x-2.5 text-left min-w-0"
+        >
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-600 via-cyan-400 to-blue-600 p-0.5 shadow-lg shadow-cyan-500/20 flex-shrink-0">
+            <div className="w-full h-full bg-[#030712] rounded-[10px] flex items-center justify-center font-black text-cyan-400 text-base">
               ⚡
             </div>
           </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <span className="font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-blue-400 text-base md:text-lg tracking-wide uppercase">
+          <div className="min-w-0">
+            <div className="flex items-center space-x-1.5">
+              <span className="font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-blue-400 text-sm md:text-base tracking-wide uppercase truncate">
                 Aura VIP
               </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-950/80 text-cyan-400 border border-cyan-800/50">
-                v6.0 CMS
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-cyan-950/80 text-cyan-400 border border-cyan-800/50">
+                v6.0
               </span>
             </div>
-            <p className="text-[10px] text-slate-400 font-medium tracking-tight">Sovereign Creator Lounge</p>
+            <p className="text-[10px] text-slate-400 font-medium truncate">
+              Secret Lounge CMS
+            </p>
           </div>
-        </div>
+        </button>
 
-        {/* Global Search Bar */}
-        <div className="hidden lg:flex items-center flex-1 max-w-md mx-8 relative">
+        <div className="hidden md:flex items-center flex-1 max-w-md mx-4 relative">
           <input
             type="text"
-            placeholder="Search broadcasts, vault files, tags, code..."
+            placeholder="Search broadcasts, vault files, tags..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#0a1122]/90 border border-cyan-900/40 rounded-xl py-1.5 pl-10 pr-4 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition"
+            className="w-full bg-[#0a1122]/90 border border-cyan-900/40 rounded-xl py-1.5 pl-9 pr-8 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-400 transition"
           />
-          <span className="absolute left-3.5 text-slate-500 text-xs">🔍</span>
+          <span className="absolute left-3 text-slate-500 text-xs">🔍</span>
           {searchQuery && (
-            <button onClick={() => setSearchQuery('')} className="absolute right-3 text-slate-500 hover:text-slate-300 text-xs">
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-3 text-slate-500 hover:text-slate-300 text-xs"
+            >
               ✕
             </button>
           )}
         </div>
 
-        {/* Right Action Icons & Avatar */}
-        <div className="flex items-center space-x-3">
-          {/* Notifications Button */}
+        <div className="flex items-center space-x-2 flex-shrink-0">
           <button
+            type="button"
             onClick={() => setIsNotifOpen(!isNotifOpen)}
-            className="relative p-2 rounded-xl bg-[#0a1122] border border-cyan-900/40 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/50 transition shadow-sm"
+            aria-label="Notifications"
+            className="relative p-2 rounded-xl bg-[#0a1122] border border-cyan-900/40 text-slate-300 hover:text-cyan-400 transition"
           >
             🔔
-            {notifications.some(n => !n.isRead) && (
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+            {notifications.some((n) => !n.isRead) && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-cyan-400" />
             )}
           </button>
 
-          {/* Quick Upload Button */}
           <button
+            type="button"
             onClick={() => setIsUploadModalOpen(true)}
-            className="hidden sm:flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-bold text-xs shadow-lg shadow-cyan-500/20 transition transform active:scale-95"
+            className="flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-bold text-xs shadow-lg shadow-cyan-500/20 active:scale-95 transition"
           >
             <span>+</span>
             <span>Upload</span>
           </button>
 
-          {/* User Mini Avatar Badge */}
-          <div
+          <button
+            type="button"
             onClick={() => setActiveTab('profile')}
-            className="flex items-center space-x-2 pl-2 border-l border-cyan-900/30 cursor-pointer group"
+            className="relative flex items-center space-x-2 pl-1.5 border-l border-cyan-900/30"
           >
-            <img
-              src={profile.avatarUrl}
-              alt="Avatar"
-              className="w-8 h-8 rounded-full object-cover border border-cyan-400/50 group-hover:border-cyan-300 transition"
-            />
-            <div className="hidden xl:block text-left">
-              <p className="text-xs font-bold text-slate-200 group-hover:text-cyan-300 transition leading-tight">{profile.displayName}</p>
-              <p className="text-[10px] text-cyan-400/80 font-mono leading-tight">{profile.handle}</p>
+            <div className="relative w-8 h-8 flex-shrink-0">
+              <img
+                src={profile.avatarUrl}
+                alt={profile.displayName}
+                className="w-8 h-8 rounded-full object-cover aspect-square border border-cyan-400/60"
+              />
+              <span
+                title={isOnline ? 'Online' : 'Offline'}
+                className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[#030712] ${
+                  isOnline ? 'bg-emerald-400' : 'bg-slate-500'
+                }`}
+              />
             </div>
-          </div>
+            <div className="hidden xl:block text-left">
+              <p className="text-xs font-bold text-slate-200 leading-tight flex items-center gap-1">
+                <span>{profile.displayName}</span>
+                {renderOwnerBadges(profile.isOwner !== false, true)}
+              </p>
+              <p className="text-[10px] text-cyan-400/80 font-mono leading-tight">
+                {profile.handle}
+              </p>
+            </div>
+          </button>
         </div>
       </header>
 
-      {/* ========================================================= */}
-      {/* NOTIFICATION DRAWER MODAL                                 */}
-      {/* ========================================================= */}
-      {isNotifOpen && (
-        <div className="fixed top-16 right-4 z-50 w-80 md:w-96 bg-[#0a1122]/95 backdrop-blur-2xl border border-cyan-900/60 rounded-2xl shadow-2xl p-4 animate-in fade-in slide-in-from-top-4 duration-200">
-          <div className="flex items-center justify-between pb-3 border-b border-cyan-900/40">
-            <h3 className="text-sm font-bold text-cyan-300 flex items-center space-x-2">
-              <span>🔔</span>
-              <span>VIP Live Alerts</span>
-            </h3>
+      {/* Mobile Search Bar */}
+      <div className="md:hidden px-4 pt-3">
+        <div className="relative">
+          <input
+            type="text"
+            placeholder="Search broadcasts & vault files..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full bg-[#0a1122]/90 border border-cyan-900/40 rounded-xl py-2 pl-9 pr-8 text-xs text-slate-200 placeholder-slate-500 focus:border-cyan-400"
+          />
+          <span className="absolute left-3 top-2.5 text-slate-500 text-xs">🔍</span>
+          {searchQuery && (
             <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-3 top-2 text-slate-400 text-xs"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* NOTIFICATION DRAWER */}
+      {isNotifOpen && (
+        <div className="fixed top-16 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] bg-[#0a1122]/95 backdrop-blur-2xl border border-cyan-900/60 rounded-2xl shadow-2xl p-4">
+          <div className="flex items-center justify-between pb-3 border-b border-cyan-900/40">
+            <h3 className="text-sm font-bold text-cyan-300">🔔 Activity Alerts</h3>
+            <button
+              type="button"
               onClick={() => {
-                setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
-                showToast("All notifications marked as read");
+                setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+                showToast('Notifications cleared');
               }}
               className="text-[10px] text-slate-400 hover:text-cyan-400"
             >
               Mark all read
             </button>
           </div>
-          <div className="mt-3 space-y-2.5 max-h-80 overflow-y-auto">
-            {notifications.map(n => (
-              <div key={n.id} className="p-2.5 rounded-xl bg-[#030712]/80 border border-cyan-900/30 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-200">{n.title}</span>
-                  <span className="text-[10px] text-slate-500">{n.time}</span>
+          <div className="mt-3 space-y-2 max-h-72 overflow-y-auto">
+            {notifications.length === 0 ? (
+              <p className="text-xs text-slate-400 py-4 text-center">No recent activity alerts.</p>
+            ) : (
+              notifications.map((n) => (
+                <div
+                  key={n.id}
+                  className="p-2.5 rounded-xl bg-[#030712]/80 border border-cyan-900/30 text-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-200">{n.title}</span>
+                    <span className="text-[10px] text-slate-500">{n.time}</span>
+                  </div>
+                  <p className="text-slate-400 text-[11px] mt-1">{n.message}</p>
                 </div>
-                <p className="text-slate-400 text-[11px] mt-1">{n.message}</p>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       )}
 
-      {/* ========================================================= */}
-      {/* SUB-HEADER / HORIZONTAL MODULE TABS                       */}
-      {/* ========================================================= */}
-      <div className="bg-[#030712]/80 border-b border-cyan-900/20 px-4 md:px-8 py-2 overflow-x-auto no-scrollbar flex items-center space-x-1.5 md:space-x-3 text-xs font-semibold">
-        {[
-          { id: 'feed', label: 'Broadcast Feed', icon: '📡' },
-          { id: 'vault', label: 'File Vault', icon: '🗄️' },
-          { id: 'video_studio', label: 'Video Studio', icon: '🎬' },
-          { id: 'ai_studio', label: '16 AI Engines', icon: '🧠' },
-          { id: 'downloads', label: 'Download Center', icon: '⚡' },
-          { id: 'analytics', label: 'Analytics ($5,420)', icon: '📊' },
-          { id: 'security', label: 'Security & Backup', icon: '🛡️' },
-          { id: 'profile', label: 'Creator Profile', icon: '👑' }
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id as NavTab)}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl whitespace-nowrap transition-all duration-200 ${
-              activeTab === tab.id
-                ? 'bg-gradient-to-r from-cyan-950/80 to-blue-950/80 text-cyan-300 border border-cyan-500/50 shadow-md shadow-cyan-950/40'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-[#0a1122]/60'
-            }`}
-          >
-            <span>{tab.icon}</span>
-            <span>{tab.label}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* ========================================================= */}
-      {/* MAIN CONTENT AREA                                         */}
-      {/* ========================================================= */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 md:px-8 py-6 space-y-6">
-
+      {/* MAIN WORKSPACE */}
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-8 pt-5 pb-28 space-y-6">
         {/* TAB 1: BROADCAST FEED */}
         {activeTab === 'feed' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 space-y-6">
-              
-              {/* Rich Broadcast Composer */}
-              <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-4 md:p-6 shadow-xl relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-48 h-48 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none" />
-                <div className="flex items-center justify-between pb-3 border-b border-cyan-900/30">
-                  <div className="flex items-center space-x-2">
-                    <span className="text-cyan-400 text-base">✏️</span>
-                    <h2 className="text-sm font-bold uppercase tracking-wider text-slate-200">New VIP Broadcast</h2>
-                  </div>
-                  <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950/80 px-2.5 py-1 rounded-full border border-cyan-800/40">
-                    Markdown & Spoiler Enabled
-                  </span>
+            <div className="lg:col-span-2 space-y-5">
+              {/* Composer */}
+              <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-4 md:p-5 shadow-xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-bold text-cyan-300 uppercase tracking-wider">
+                    Broadcast Composer
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => postMediaInputRef.current?.click()}
+                    className="text-[11px] px-2.5 py-1 rounded-lg bg-[#030712] border border-cyan-900/40 text-cyan-300 hover:border-cyan-400"
+                  >
+                    📎 Attach Media
+                  </button>
                 </div>
-
-                <div className="mt-4 space-y-3">
+                <input
+                  type="text"
+                  placeholder="Broadcast headline..."
+                  value={newPostTitle}
+                  onChange={(e) => setNewPostTitle(e.target.value)}
+                  className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-xs text-slate-100"
+                />
+                <textarea
+                  rows={3}
+                  placeholder="Write your update... Use ||spoiler|| for hidden VIP text."
+                  value={newPostContent}
+                  onChange={(e) => setNewPostContent(e.target.value)}
+                  className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl p-3 text-xs text-slate-100"
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="text"
-                    placeholder="Broadcast Headline / Subject..."
-                    value={newPostTitle}
-                    onChange={(e) => setNewPostTitle(e.target.value)}
-                    className="w-full bg-[#030712]/90 border border-cyan-900/40 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                    placeholder="Tags (comma separated)"
+                    value={newPostTags}
+                    onChange={(e) => setNewPostTags(e.target.value)}
+                    className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-xs text-slate-100"
                   />
-
-                  <textarea
-                    rows={4}
-                    placeholder="Compose broadcast message... Support: **bold**, *italic*, ||secret spoiler||, > quote, `code`"
-                    value={newPostContent}
-                    onChange={(e) => setNewPostContent(e.target.value)}
-                    className="w-full bg-[#030712]/90 border border-cyan-900/40 rounded-xl p-4 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 resize-none"
+                  <input
+                    type="text"
+                    placeholder="Media URL (optional)"
+                    value={newPostMediaUrl}
+                    onChange={(e) => setNewPostMediaUrl(e.target.value)}
+                    className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-xs text-slate-100"
                   />
+                </div>
 
-                  {/* Formatting Toolbar */}
-                  <div className="flex flex-wrap items-center gap-1.5 py-1 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setNewPostContent(prev => prev + " **bold** ")}
-                      className="px-2 py-1 rounded bg-[#030712] border border-cyan-900/40 text-slate-300 hover:text-cyan-300"
-                    >
-                      B
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNewPostContent(prev => prev + " *italic* ")}
-                      className="px-2 py-1 rounded bg-[#030712] border border-cyan-900/40 text-slate-300 hover:text-cyan-300"
-                    >
-                      I
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNewPostContent(prev => prev + " ||spoiler|| ")}
-                      className="px-2 py-1 rounded bg-[#030712] border border-cyan-900/40 text-cyan-400 hover:border-cyan-400"
-                    >
-                      || Spoiler ||
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNewPostContent(prev => prev + " > quote ")}
-                      className="px-2 py-1 rounded bg-[#030712] border border-cyan-900/40 text-slate-300 hover:text-cyan-300"
-                    >
-                      Quote
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsPollCreatorOpen(!isPollCreatorOpen)}
-                      className={`px-2 py-1 rounded border transition ${
-                        isPollCreatorOpen
-                          ? 'bg-cyan-950 text-cyan-300 border-cyan-400'
-                          : 'bg-[#030712] border-cyan-900/40 text-slate-300 hover:text-cyan-300'
-                      }`}
-                    >
-                      📊 {isPollCreatorOpen ? 'Remove Poll' : '+ Interactive Poll / Quiz'}
-                    </button>
-                  </div>
-
-                  {/* Poll Creator */}
-                  {isPollCreatorOpen && (
-                    <div className="p-3.5 rounded-xl bg-[#030712]/90 border border-cyan-800/40 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-cyan-300">Poll & Quiz Creator</span>
-                        <label className="flex items-center space-x-1.5 text-xs text-slate-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={pollIsQuiz}
-                            onChange={(e) => setPollIsQuiz(e.target.checked)}
-                            className="rounded bg-[#0a1122] border-cyan-700 text-cyan-400 focus:ring-0"
-                          />
-                          <span>Quiz Mode (Mark Correct Answer)</span>
-                        </label>
-                      </div>
+                {isPollCreatorOpen && (
+                  <div className="p-3 rounded-xl bg-[#030712] border border-cyan-800/40 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-cyan-300">Poll / Quiz Creator</span>
+                      <label className="flex items-center gap-1.5 text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={pollIsQuiz}
+                          onChange={(e) => setPollIsQuiz(e.target.checked)}
+                        />
+                        <span>Quiz Mode</span>
+                      </label>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Poll question..."
+                      value={pollQuestion}
+                      onChange={(e) => setPollQuestion(e.target.value)}
+                      className="w-full bg-[#0a1122] border border-cyan-900/40 rounded-lg px-2.5 py-1.5"
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <input
                         type="text"
-                        placeholder="Poll Question..."
-                        value={pollQuestion}
-                        onChange={(e) => setPollQuestion(e.target.value)}
-                        className="w-full bg-[#0a1122] border border-cyan-900/40 rounded-lg px-3 py-1.5 text-xs text-slate-100"
+                        placeholder="Option 1"
+                        value={pollOption1}
+                        onChange={(e) => setPollOption1(e.target.value)}
+                        className="bg-[#0a1122] border border-cyan-900/40 rounded-lg px-2.5 py-1.5"
                       />
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                        <input
-                          type="text"
-                          placeholder="Option 1"
-                          value={pollOption1}
-                          onChange={(e) => setPollOption1(e.target.value)}
-                          className="bg-[#0a1122] border border-cyan-900/40 rounded-lg px-3 py-1.5 text-slate-100"
-                        />
-                        <input
-                          type="text"
-                          placeholder="Option 2"
-                          value={pollOption2}
-                          onChange={(e) => setPollOption2(e.target.value)}
-                          className="bg-[#0a1122] border border-cyan-900/40 rounded-lg px-3 py-1.5 text-slate-100"
-                        />
-                        <input
-                          type="text"
-                          placeholder="Option 3 (Optional)"
-                          value={pollOption3}
-                          onChange={(e) => setPollOption3(e.target.value)}
-                          className="bg-[#0a1122] border border-cyan-900/40 rounded-lg px-3 py-1.5 text-slate-100"
-                        />
-                        <input
-                          type="text"
-                          placeholder="Option 4 (Optional)"
-                          value={pollOption4}
-                          onChange={(e) => setPollOption4(e.target.value)}
-                          className="bg-[#0a1122] border border-cyan-900/40 rounded-lg px-3 py-1.5 text-slate-100"
-                        />
-                      </div>
-                      {pollIsQuiz && (
-                        <div className="flex items-center space-x-2 text-xs text-slate-400">
-                          <span>Correct Answer:</span>
-                          <select
-                            value={pollCorrectIndex}
-                            onChange={(e) => setPollCorrectIndex(parseInt(e.target.value))}
-                            className="bg-[#0a1122] border border-cyan-800 rounded px-2 py-1 text-cyan-300"
-                          >
-                            <option value={0}>Option 1</option>
-                            <option value={1}>Option 2</option>
-                            <option value={2}>Option 3</option>
-                            <option value={3}>Option 4</option>
-                          </select>
-                        </div>
-                      )}
+                      <input
+                        type="text"
+                        placeholder="Option 2"
+                        value={pollOption2}
+                        onChange={(e) => setPollOption2(e.target.value)}
+                        className="bg-[#0a1122] border border-cyan-900/40 rounded-lg px-2.5 py-1.5"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Option 3 (optional)"
+                        value={pollOption3}
+                        onChange={(e) => setPollOption3(e.target.value)}
+                        className="bg-[#0a1122] border border-cyan-900/40 rounded-lg px-2.5 py-1.5"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Option 4 (optional)"
+                        value={pollOption4}
+                        onChange={(e) => setPollOption4(e.target.value)}
+                        className="bg-[#0a1122] border border-cyan-900/40 rounded-lg px-2.5 py-1.5"
+                      />
                     </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      placeholder="Tags (e.g. VIP, Architecture, Studio)"
-                      value={newPostTags}
-                      onChange={(e) => setNewPostTags(e.target.value)}
-                      className="bg-[#030712]/90 border border-cyan-900/40 rounded-xl px-4 py-2 text-xs text-slate-100 placeholder-slate-500"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Media URL (Image or MP4 Video)"
-                      value={newPostMediaUrl}
-                      onChange={(e) => setNewPostMediaUrl(e.target.value)}
-                      className="bg-[#030712]/90 border border-cyan-900/40 rounded-xl px-4 py-2 text-xs text-slate-100 placeholder-slate-500"
-                    />
+                    {pollIsQuiz && (
+                      <select
+                        value={pollCorrectIndex}
+                        onChange={(e) => setPollCorrectIndex(Number(e.target.value))}
+                        className="bg-[#0a1122] border border-cyan-900/40 rounded-lg px-2.5 py-1.5"
+                      >
+                        <option value={0}>Correct: Option 1</option>
+                        <option value={1}>Correct: Option 2</option>
+                        <option value={2}>Correct: Option 3</option>
+                        <option value={3}>Correct: Option 4</option>
+                      </select>
+                    )}
                   </div>
+                )}
 
-                  <div className="flex items-center justify-between pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsPollCreatorOpen(!isPollCreatorOpen)}
+                    className="px-3 py-1.5 rounded-xl bg-[#030712] border border-cyan-900/40 text-xs text-slate-300 hover:border-cyan-400"
+                  >
+                    📊 {isPollCreatorOpen ? 'Hide Poll' : 'Add Poll / Quiz'}
+                  </button>
+                  <div className="flex items-center space-x-2">
                     <button
                       type="button"
                       onClick={() => handleCreatePost(true)}
-                      className="px-4 py-2 rounded-xl bg-[#030712] border border-cyan-900/40 text-slate-300 hover:text-cyan-300 text-xs font-semibold"
+                      className="px-3 py-1.5 rounded-xl bg-[#030712] border border-cyan-900/40 text-xs text-slate-300 hover:text-cyan-300"
                     >
                       Save Draft
                     </button>
                     <button
                       type="button"
                       onClick={() => handleCreatePost(false)}
-                      className="px-6 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-extrabold text-xs shadow-lg shadow-cyan-500/20 transition transform active:scale-95"
+                      className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-extrabold text-xs"
                     >
                       Publish Broadcast 🚀
                     </button>
@@ -1284,16 +1806,17 @@ export default function AuraVIPSecretLoungeV6() {
                 </div>
               </div>
 
-              {/* Feed Sub-Filter Tabs */}
+              {/* Feed Filters */}
               <div className="flex items-center space-x-2 border-b border-cyan-900/30 pb-2 text-xs font-semibold overflow-x-auto no-scrollbar">
                 {[
                   { id: 'all', label: 'All Broadcasts' },
-                  { id: 'trending', label: '🔥 Trending (2k+)' },
+                  { id: 'trending', label: '🔥 Trending' },
                   { id: 'following', label: '👑 Founder Feed' },
                   { id: 'saved', label: '🔖 Bookmarks' },
-                  { id: 'drafts', label: '📝 Drafts' }
+                  { id: 'drafts', label: '📝 Drafts' },
                 ].map((f) => (
                   <button
+                    type="button"
                     key={f.id}
                     onClick={() => setFeedFilter(f.id as FeedSubFilter)}
                     className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition ${
@@ -1307,44 +1830,42 @@ export default function AuraVIPSecretLoungeV6() {
                 ))}
               </div>
 
-              {/* Broadcast Posts Stream */}
-              <div className="space-y-6">
+              {/* Posts List */}
+              <div className="space-y-5">
                 {displayedPosts.length === 0 ? (
-                  <div className="p-12 text-center bg-[#0a1122]/60 rounded-2xl border border-cyan-900/30">
-                    <p className="text-slate-400 text-sm">No broadcasts found under this filter.</p>
+                  <div className="p-10 text-center bg-[#0a1122]/60 rounded-2xl border border-cyan-900/30 space-y-2">
+                    <p className="text-slate-300 text-sm font-semibold">No broadcasts yet</p>
+                    <p className="text-slate-500 text-xs">
+                      Publish your first real broadcast using the composer above.
+                    </p>
                   </div>
                 ) : (
                   displayedPosts.map((post) => (
                     <article
                       key={post.id}
-                      className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 md:p-6 shadow-xl space-y-4 relative"
+                      className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 shadow-xl space-y-4"
                     >
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-center space-x-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center space-x-3 min-w-0">
                           <img
                             src={post.authorAvatar}
                             alt={post.author}
-                            className="w-10 h-10 rounded-full object-cover border border-cyan-400/40"
+                            className="w-10 h-10 rounded-full object-cover aspect-square border border-cyan-400/50 flex-shrink-0"
                           />
-                          <div>
-                            <div className="flex items-center space-x-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-bold text-slate-100 text-sm">{post.author}</span>
-                              <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800/40">
-                                {post.authorBadge}
-                              </span>
+                              {renderOwnerBadges(post.isOwner !== false, true)}
                             </div>
-                            <p className="text-[11px] text-slate-400 font-mono">{post.authorHandle} • {post.createdAt}</p>
+                            <p className="text-[11px] text-slate-400 font-mono truncate">
+                              {post.authorHandle} • {post.createdAt}
+                            </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center space-x-2">
-                          {post.isPinned && (
-                            <span className="text-[10px] font-bold text-cyan-400 bg-cyan-950/80 px-2 py-0.5 rounded-full border border-cyan-800/40 flex items-center space-x-1">
-                              <span>📌</span>
-                              <span>PINNED</span>
-                            </span>
-                          )}
+                        <div className="flex items-center space-x-1.5 flex-shrink-0">
                           <button
+                            type="button"
                             onClick={() => handleToggleBookmark(post.id)}
                             className={`p-1.5 rounded-lg border text-xs transition ${
                               post.isBookmarked
@@ -1354,45 +1875,53 @@ export default function AuraVIPSecretLoungeV6() {
                           >
                             🔖
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePost(post.id)}
+                            title="Delete Broadcast"
+                            className="p-1.5 rounded-lg border bg-[#030712] text-rose-400 border-cyan-900/40 hover:border-rose-500/60 text-xs"
+                          >
+                            🗑️
+                          </button>
                         </div>
                       </div>
 
                       <div className="space-y-2">
-                        <h3 className="text-base md:text-lg font-bold text-transparent bg-clip-text bg-gradient-to-r from-slate-100 via-cyan-100 to-cyan-300">
-                          {post.title}
-                        </h3>
+                        <h3 className="text-base md:text-lg font-bold text-cyan-100">{post.title}</h3>
                         {renderMarkdown(post.contentMarkdown)}
                       </div>
 
                       {post.mediaUrl && (
-                        <div className="rounded-xl overflow-hidden border border-cyan-900/40 bg-black max-h-96 flex items-center justify-center">
+                        <div className="rounded-xl overflow-hidden border border-cyan-900/40 bg-black flex items-center justify-center">
                           {post.mediaType === 'video' ? (
                             <video src={post.mediaUrl} controls className="w-full max-h-96 object-contain" />
+                          ) : post.mediaType === 'audio' ? (
+                            <audio src={post.mediaUrl} controls className="w-full p-3" />
                           ) : (
                             <img src={post.mediaUrl} alt="Broadcast Media" className="w-full max-h-96 object-cover" />
                           )}
                         </div>
                       )}
 
-                      {/* Interactive Poll */}
                       {post.poll && (
-                        <div className="p-4 rounded-xl bg-[#030712]/90 border border-cyan-800/40 space-y-3">
+                        <div className="p-4 rounded-xl bg-[#030712]/90 border border-cyan-800/40 space-y-2.5">
                           <div className="flex items-center justify-between text-xs">
                             <span className="font-bold text-cyan-300">📊 {post.poll.question}</span>
                             {post.poll.isQuiz && (
                               <span className="text-[10px] text-amber-400 font-mono bg-amber-950/60 px-2 py-0.5 rounded border border-amber-800/40">
-                                QUIZ MODE
+                                QUIZ
                               </span>
                             )}
                           </div>
                           <div className="space-y-2">
                             {post.poll.options.map((opt, idx) => {
                               const isVoted = post.poll?.userVotedIndex === idx;
-                              const isCorrect = post.poll?.isQuiz && post.poll.correctOptionIndex === idx;
+                              const isCorrect =
+                                post.poll?.isQuiz && post.poll.correctOptionIndex === idx;
                               const hasVoted = post.poll?.userVotedIndex !== undefined;
-
                               return (
                                 <button
+                                  type="button"
                                   key={idx}
                                   onClick={() => handleVotePoll(post.id, idx)}
                                   disabled={hasVoted}
@@ -1403,10 +1932,10 @@ export default function AuraVIPSecretLoungeV6() {
                                   }`}
                                 >
                                   <span>{opt.text}</span>
-                                  <div className="flex items-center space-x-2">
-                                    {hasVoted && isCorrect && <span className="text-emerald-400 font-bold">✓ CORRECT</span>}
-                                    <span className="font-mono text-cyan-400">{opt.votes} votes</span>
-                                  </div>
+                                  <span className="font-mono text-cyan-400">
+                                    {hasVoted && isCorrect ? '✓ ' : ''}
+                                    {opt.votes}
+                                  </span>
                                 </button>
                               );
                             })}
@@ -1414,10 +1943,10 @@ export default function AuraVIPSecretLoungeV6() {
                         </div>
                       )}
 
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {post.tags.map((tag, tIdx) => (
+                      <div className="flex flex-wrap gap-1.5">
+                        {post.tags.map((tag, idx) => (
                           <span
-                            key={tIdx}
+                            key={idx}
                             className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#030712] text-cyan-400/80 border border-cyan-900/30"
                           >
                             #{tag}
@@ -1425,16 +1954,16 @@ export default function AuraVIPSecretLoungeV6() {
                         ))}
                       </div>
 
-                      {/* Reactions */}
-                      <div className="flex flex-wrap items-center justify-between pt-3 border-t border-cyan-900/30 text-xs">
-                        <div className="flex items-center space-x-1 sm:space-x-2">
+                      <div className="flex flex-wrap items-center justify-between pt-3 border-t border-cyan-900/30 text-xs gap-2">
+                        <div className="flex items-center space-x-1.5">
                           {[
                             { key: 'rocket', icon: '🚀', count: post.reactions.rocket },
                             { key: 'like', icon: '👍', count: post.reactions.like },
                             { key: 'heart', icon: '❤️', count: post.reactions.heart },
-                            { key: 'fire', icon: '🔥', count: post.reactions.fire }
+                            { key: 'fire', icon: '🔥', count: post.reactions.fire },
                           ].map((r) => (
                             <button
+                              type="button"
                               key={r.key}
                               onClick={() => handleToggleReaction(post.id, r.key as any)}
                               className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg border text-xs transition ${
@@ -1448,49 +1977,60 @@ export default function AuraVIPSecretLoungeV6() {
                             </button>
                           ))}
                         </div>
-
-                        <div className="flex items-center space-x-3 text-[11px] text-slate-400 font-mono mt-2 sm:mt-0">
-                          <span>👁️ {post.views} views</span>
-                          <span>💬 {post.comments.length} comments</span>
-                        </div>
+                        <span className="text-[11px] text-slate-400 font-mono">
+                          💬 {post.comments.length} comments
+                        </span>
                       </div>
 
-                      {/* Threaded Comments */}
-                      <div className="pt-2 space-y-3">
+                      {/* Comments */}
+                      <div className="pt-1 space-y-2.5">
                         <div className="flex items-center space-x-2">
                           <input
                             type="text"
-                            placeholder="Write a VIP comment..."
+                            placeholder="Write a comment..."
                             value={commentInputs[post.id] || ''}
-                            onChange={(e) => setCommentInputs({ ...commentInputs, [post.id]: e.target.value })}
+                            onChange={(e) =>
+                              setCommentInputs({ ...commentInputs, [post.id]: e.target.value })
+                            }
                             onKeyDown={(e) => e.key === 'Enter' && handleAddComment(post.id)}
-                            className="flex-1 bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-400"
+                            className="flex-1 bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-1.5 text-xs text-slate-200"
                           />
                           <button
+                            type="button"
                             onClick={() => handleAddComment(post.id)}
                             className="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-black font-bold text-xs"
                           >
                             Send
                           </button>
                         </div>
-
                         {post.comments.map((c) => (
-                          <div key={c.id} className="p-3 rounded-xl bg-[#030712]/80 border border-cyan-900/20 space-y-2">
+                          <div
+                            key={c.id}
+                            className="p-3 rounded-xl bg-[#030712]/80 border border-cyan-900/20 space-y-2"
+                          >
                             <div className="flex items-center justify-between text-xs">
                               <div className="flex items-center space-x-2">
-                                <img src={c.avatar} alt={c.author} className="w-5 h-5 rounded-full object-cover" />
+                                <img
+                                  src={c.avatar}
+                                  alt={c.author}
+                                  className="w-5 h-5 rounded-full object-cover aspect-square"
+                                />
                                 <span className="font-bold text-slate-200">{c.author}</span>
                               </div>
                               <span className="text-[10px] text-slate-500">{c.timestamp}</span>
                             </div>
                             <p className="text-xs text-slate-300 pl-7">{c.content}</p>
-
                             {c.replies && c.replies.length > 0 && (
-                              <div className="pl-7 space-y-1.5 pt-1">
+                              <div className="pl-7 space-y-1.5">
                                 {c.replies.map((r) => (
-                                  <div key={r.id} className="p-2 rounded-lg bg-[#0a1122]/90 border border-cyan-900/30 text-xs">
+                                  <div
+                                    key={r.id}
+                                    className="p-2 rounded-lg bg-[#0a1122]/90 border border-cyan-900/30 text-xs"
+                                  >
                                     <div className="flex items-center justify-between">
-                                      <span className="font-bold text-cyan-300 text-[11px]">{r.author}</span>
+                                      <span className="font-bold text-cyan-300 text-[11px]">
+                                        {r.author}
+                                      </span>
                                       <span className="text-[9px] text-slate-500">{r.timestamp}</span>
                                     </div>
                                     <p className="text-[11px] text-slate-300 mt-0.5">{r.content}</p>
@@ -1498,24 +2038,27 @@ export default function AuraVIPSecretLoungeV6() {
                                 ))}
                               </div>
                             )}
-
-                            <div className="pl-7 pt-1">
+                            <div className="pl-7">
                               {activeReplyBox === c.id ? (
-                                <div className="flex items-center space-x-2 pt-1">
+                                <div className="flex items-center space-x-2">
                                   <input
                                     type="text"
-                                    placeholder="Write nested reply..."
+                                    placeholder="Reply..."
                                     value={replyInputs[c.id] || ''}
-                                    onChange={(e) => setReplyInputs({ ...replyInputs, [c.id]: e.target.value })}
-                                    className="flex-1 bg-[#0a1122] border border-cyan-900/40 rounded-lg px-2.5 py-1 text-xs text-slate-200"
+                                    onChange={(e) =>
+                                      setReplyInputs({ ...replyInputs, [c.id]: e.target.value })
+                                    }
+                                    className="flex-1 bg-[#0a1122] border border-cyan-900/40 rounded-lg px-2.5 py-1 text-xs"
                                   />
                                   <button
+                                    type="button"
                                     onClick={() => handleAddReply(post.id, c.id)}
                                     className="px-2.5 py-1 rounded-lg bg-cyan-500 text-black font-bold text-xs"
                                   >
                                     Reply
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={() => setActiveReplyBox(null)}
                                     className="text-xs text-slate-400"
                                   >
@@ -1524,6 +2067,7 @@ export default function AuraVIPSecretLoungeV6() {
                                 </div>
                               ) : (
                                 <button
+                                  type="button"
                                   onClick={() => setActiveReplyBox(c.id)}
                                   className="text-[11px] text-cyan-400 hover:underline"
                                 >
@@ -1540,55 +2084,68 @@ export default function AuraVIPSecretLoungeV6() {
               </div>
             </div>
 
-            {/* Right Sidebar */}
+            {/* Sidebar: Real Profile & Real Counters */}
             <div className="space-y-6">
               <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 shadow-xl space-y-4">
-                <div className="relative h-20 rounded-xl overflow-hidden border border-cyan-900/30">
+                <div className="relative h-24 rounded-xl overflow-hidden border border-cyan-900/30">
                   <img src={profile.coverUrl} alt="Cover" className="w-full h-full object-cover" />
                 </div>
-                <div className="flex items-center space-x-3 -mt-8 px-2 relative">
-                  <img
-                    src={profile.avatarUrl}
-                    alt="Avatar"
-                    className="w-14 h-14 rounded-full object-cover border-2 border-cyan-400 shadow-lg"
-                  />
-                  <div className="pt-4">
-                    <h3 className="font-extrabold text-sm text-slate-100">{profile.displayName}</h3>
-                    <p className="text-xs font-mono text-cyan-400">{profile.handle}</p>
+                <div className="flex items-start space-x-3 -mt-9 px-2 relative">
+                  <div className="relative flex-shrink-0">
+                    <img
+                      src={profile.avatarUrl}
+                      alt={profile.displayName}
+                      className="w-16 h-16 rounded-full object-cover aspect-square border-2 border-cyan-400 shadow-lg bg-[#030712]"
+                    />
+                    <span
+                      className={`absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#0a1122] ${
+                        isOnline ? 'bg-emerald-400' : 'bg-slate-500'
+                      }`}
+                    />
+                  </div>
+                  <div className="pt-6 min-w-0">
+                    <h3 className="font-extrabold text-sm text-slate-100 truncate">
+                      {profile.displayName}
+                    </h3>
+                    <p className="text-xs font-mono text-cyan-400 truncate">{profile.handle}</p>
                   </div>
                 </div>
+                <div className="px-2">{renderOwnerBadges(profile.isOwner !== false, false)}</div>
                 <p className="text-xs text-slate-400 leading-relaxed px-2">{profile.bio}</p>
-                <div className="grid grid-cols-2 gap-2 pt-2 text-center text-xs">
+                <div className="grid grid-cols-2 gap-2 pt-1 text-center text-xs">
                   <div className="p-2.5 rounded-xl bg-[#030712] border border-cyan-900/30">
-                    <p className="text-[10px] text-slate-400 uppercase">Subscribers</p>
-                    <p className="text-sm font-bold text-cyan-300">14.2K</p>
+                    <p className="text-[10px] text-slate-400 uppercase">Vault Files</p>
+                    <p className="text-sm font-bold text-cyan-300">{activeVaultFiles.length}</p>
                   </div>
                   <div className="p-2.5 rounded-xl bg-[#030712] border border-cyan-900/30">
-                    <p className="text-[10px] text-slate-400 uppercase">Monthly Yield</p>
-                    <p className="text-sm font-bold text-emerald-400">$5,420</p>
+                    <p className="text-[10px] text-slate-400 uppercase">Downloads</p>
+                    <p className="text-sm font-bold text-emerald-400">{totalDownloadsCount}</p>
                   </div>
                 </div>
               </div>
 
-              {/* Quick AI Widget */}
               <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 shadow-xl space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold text-cyan-300 uppercase tracking-wider flex items-center space-x-1.5">
-                    <span>🧠</span>
-                    <span>Instant AI Engine</span>
+                  <h3 className="text-xs font-bold text-cyan-300 uppercase tracking-wider">
+                    🧠 Quick AI Studio
                   </h3>
-                  <button onClick={() => setActiveTab('ai_studio')} className="text-[10px] text-cyan-400 hover:underline">
-                    View All 16 →
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('ai_studio')}
+                    className="text-[10px] text-cyan-400 hover:underline"
+                  >
+                    All 16 Engines →
                   </button>
                 </div>
                 <textarea
                   rows={2}
-                  placeholder="Enter content topic for instant AI hook..."
+                  placeholder="Enter topic..."
                   value={aiInputPrompt}
                   onChange={(e) => setAiInputPrompt(e.target.value)}
                   className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl p-2.5 text-xs text-slate-100"
                 />
                 <button
+                  type="button"
                   onClick={() => {
                     setAiEngine('hook');
                     runAiEngine();
@@ -1596,7 +2153,7 @@ export default function AuraVIPSecretLoungeV6() {
                   disabled={isAiLoading}
                   className="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-bold text-xs"
                 >
-                  {isAiLoading ? 'Synthesizing...' : 'Generate 3 Viral Hooks ⚡'}
+                  {isAiLoading ? 'Generating...' : 'Generate Hook ⚡'}
                 </button>
                 {aiOutputResult && (
                   <div className="p-2.5 rounded-xl bg-[#030712] border border-cyan-800/40 text-[11px] text-slate-300 whitespace-pre-line max-h-32 overflow-y-auto">
@@ -1608,75 +2165,162 @@ export default function AuraVIPSecretLoungeV6() {
           </div>
         )}
 
-        {/* TAB 2: FILE VAULT */}
+        {/* TAB 2: FILE VAULT (REAL UPLOAD + ALL FILE OPERATIONS) */}
         {activeTab === 'vault' && (
-          <div className="space-y-6">
-            <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 shadow-xl flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-400">
-                  Cloud File Vault & Decentralized Assets
-                </h2>
-                <p className="text-xs text-slate-400">Total Files: {vaultFiles.length} • Storage Used: 1.2 GB / 50 GB</p>
+          <div className="space-y-5">
+            <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 shadow-xl space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-400">
+                    Cloud File Vault
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Active Files: {activeVaultFiles.length} • Trash: {trashedVaultFiles.length} • Used:{' '}
+                    {formatBytes(totalVaultBytes)}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsUploadModalOpen(true)}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-extrabold text-xs shadow-lg shadow-cyan-500/20"
+                  >
+                    + Real Upload Center
+                  </button>
+                  {vaultCategory === 'trash' && trashedVaultFiles.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={emptyTrash}
+                      className="px-3 py-2 rounded-xl bg-rose-950 border border-rose-700/60 text-rose-300 text-xs font-bold"
+                    >
+                      Empty Trash
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center space-x-2">
+              {/* Direct Quick Upload Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2 text-[11px] font-semibold">
                 <button
-                  onClick={() => cameraInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200 text-xs font-semibold flex items-center space-x-1.5"
-                >
-                  <span>📷</span>
-                  <span>Camera Snap</span>
-                </button>
-                <button
+                  type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-extrabold text-xs shadow-lg shadow-cyan-500/20"
+                  className="p-2 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
                 >
-                  + Upload Device Files
+                  🖼️ Gallery/Any
+                </button>
+                <button
+                  type="button"
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="p-2 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
+                >
+                  📷 Camera
+                </button>
+                <button
+                  type="button"
+                  onClick={() => videoInputRef.current?.click()}
+                  className="p-2 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
+                >
+                  🎬 Video
+                </button>
+                <button
+                  type="button"
+                  onClick={() => audioInputRef.current?.click()}
+                  className="p-2 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
+                >
+                  🎵 Audio
+                </button>
+                <button
+                  type="button"
+                  onClick={() => pdfInputRef.current?.click()}
+                  className="p-2 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
+                >
+                  📕 PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => zipInputRef.current?.click()}
+                  className="p-2 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
+                >
+                  📦 ZIP
+                </button>
+                <button
+                  type="button"
+                  onClick={() => docInputRef.current?.click()}
+                  className="p-2 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
+                >
+                  📄 Documents
                 </button>
               </div>
             </div>
 
-            <div className="flex items-center space-x-2 overflow-x-auto no-scrollbar pb-1 text-xs font-semibold">
-              {[
-                { id: 'all', label: 'All Files' },
-                { id: 'recent', label: '🕒 Recents (48h)' },
-                { id: 'favorites', label: '⭐ Favorites' },
-                { id: 'video', label: '🎬 Videos' },
-                { id: 'audio', label: '🎵 Audio' },
-                { id: 'image', label: '🖼️ Images' },
-                { id: 'document', label: '📄 Documents' },
-                { id: 'code', label: '💻 Code' },
-                { id: 'archive', label: '📦 Archives' },
-                { id: 'trash', label: '🗑️ Recycle Bin' }
-              ].map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => setVaultCategory(c.id as VaultCategory)}
-                  className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition ${
-                    vaultCategory === c.id
-                      ? 'bg-cyan-950 text-cyan-300 border border-cyan-500/40'
-                      : 'bg-[#0a1122]/80 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {c.label}
-                </button>
-              ))}
+            {/* Category & Folder Filter */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center space-x-2 overflow-x-auto no-scrollbar pb-1 text-xs font-semibold max-w-full">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'recent', label: '🕒 Recents (48h)' },
+                  { id: 'favorites', label: '⭐ Starred' },
+                  { id: 'video', label: '🎬 Video' },
+                  { id: 'audio', label: '🎵 Audio' },
+                  { id: 'image', label: '🖼️ Image' },
+                  { id: 'document', label: '📄 Docs/PDF' },
+                  { id: 'archive', label: '📦 ZIP' },
+                  { id: 'code', label: '💻 Code' },
+                  { id: 'trash', label: `🗑️ Trash (${trashedVaultFiles.length})` },
+                ].map((c) => (
+                  <button
+                    type="button"
+                    key={c.id}
+                    onClick={() => setVaultCategory(c.id as VaultCategory)}
+                    className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition ${
+                      vaultCategory === c.id
+                        ? 'bg-cyan-950 text-cyan-300 border border-cyan-500/40'
+                        : 'bg-[#0a1122]/80 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+
+              <select
+                value={selectedFolder}
+                onChange={(e) => setSelectedFolder(e.target.value)}
+                className="bg-[#0a1122] border border-cyan-900/40 rounded-xl px-3 py-1.5 text-xs text-slate-200"
+              >
+                <option value="all">All Folders</option>
+                {vaultFolders.map((fld) => (
+                  <option key={fld} value={fld}>
+                    📁 {fld}
+                  </option>
+                ))}
+              </select>
             </div>
 
+            {/* Vault Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {displayedVaultFiles.length === 0 ? (
-                <div className="col-span-full p-12 text-center bg-[#0a1122]/60 rounded-2xl border border-cyan-900/30">
-                  <p className="text-slate-400 text-sm">No files in this category.</p>
+                <div className="col-span-full p-12 text-center bg-[#0a1122]/60 rounded-2xl border border-cyan-900/30 space-y-2">
+                  <p className="text-slate-300 text-sm font-semibold">
+                    {vaultCategory === 'trash' ? 'Trash is empty' : 'No files uploaded yet'}
+                  </p>
+                  <p className="text-slate-500 text-xs">
+                    Upload real images, videos, audio, PDFs, ZIPs, or documents using the buttons above.
+                  </p>
                 </div>
               ) : (
                 displayedVaultFiles.map((file) => (
                   <div
                     key={file.id}
-                    className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-4 shadow-xl space-y-3 relative group"
+                    className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-4 shadow-xl space-y-3"
                   >
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center space-x-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-[#030712] border border-cyan-900/40 flex items-center justify-center text-base">
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openPreviewModal(file)}
+                        className="flex items-center space-x-2.5 text-left min-w-0 flex-1"
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-[#030712] border border-cyan-900/40 flex items-center justify-center text-lg flex-shrink-0">
                           {file.category === 'video' && '🎬'}
                           {file.category === 'audio' && '🎵'}
                           {file.category === 'image' && '🖼️'}
@@ -1684,62 +2328,134 @@ export default function AuraVIPSecretLoungeV6() {
                           {file.category === 'code' && '💻'}
                           {file.category === 'archive' && '📦'}
                         </div>
-                        <div className="max-w-[170px] sm:max-w-[200px]">
-                          <p className="text-xs font-bold text-slate-200 truncate" title={file.name}>{file.name}</p>
-                          <p className="text-[10px] text-slate-400 font-mono">{file.sizeFormatted} • {file.uploadedAt}</p>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-bold text-slate-200 truncate">{file.name}</p>
+                          <p className="text-[10px] text-slate-400 font-mono truncate">
+                            {file.sizeFormatted} • 📁 {file.folder || 'Direct Uploads'}
+                          </p>
+                          <p className="text-[10px] text-cyan-400/80 font-mono">
+                            {file.downloadCount} downloads • {file.uploadedAt}
+                          </p>
                         </div>
-                      </div>
+                      </button>
 
                       {!file.isDeleted && (
                         <button
+                          type="button"
                           onClick={() => toggleStarFile(file.id)}
-                          className={`text-sm ${file.isStarred ? 'text-amber-400' : 'text-slate-600 hover:text-amber-400'}`}
+                          className={`text-base flex-shrink-0 ${
+                            file.isStarred ? 'text-amber-400' : 'text-slate-600 hover:text-amber-400'
+                          }`}
                         >
                           ★
                         </button>
                       )}
                     </div>
 
-                    {file.category === 'audio' && (
-                      <button
-                        onClick={() => togglePlayAudio(file.url, file.name)}
-                        className="w-full py-1.5 rounded-lg bg-cyan-950/80 border border-cyan-800/40 text-cyan-300 text-xs font-semibold flex items-center justify-center space-x-1.5"
-                      >
-                        <span>▶</span>
-                        <span>Stream Audio</span>
-                      </button>
+                    {file.notes && (
+                      <p className="text-[11px] text-slate-400 bg-[#030712] px-2.5 py-1.5 rounded-lg border border-cyan-900/20 truncate">
+                        {file.notes}
+                      </p>
                     )}
 
-                    <div className="flex items-center justify-between pt-2 border-t border-cyan-900/30 text-xs">
+                    {/* Preview / Download / Share / QR Row */}
+                    {!file.isDeleted && (
+                      <div className="grid grid-cols-4 gap-1.5 text-[11px] font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => openPreviewModal(file)}
+                          className="py-1.5 rounded-lg bg-[#030712] border border-cyan-900/40 text-cyan-300 hover:border-cyan-400"
+                        >
+                          👁️ Open
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDirectDownload(file)}
+                          className="py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/25"
+                        >
+                          ⬇ Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => shareVaultFile(file)}
+                          className="py-1.5 rounded-lg bg-[#030712] border border-cyan-900/40 text-slate-300 hover:text-cyan-300"
+                        >
+                          🔗 Share
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openQrModal(file)}
+                          className="py-1.5 rounded-lg bg-[#030712] border border-cyan-900/40 text-slate-300 hover:text-cyan-300"
+                        >
+                          📱 QR
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Full File Operations: Rename, Edit, Duplicate, Move, Copy, Delete/Restore */}
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-cyan-900/30 text-[11px]">
                       {file.isDeleted ? (
-                        <div className="flex items-center space-x-2 w-full justify-between">
+                        <div className="flex items-center justify-between w-full gap-2">
                           <button
+                            type="button"
                             onClick={() => restoreFromTrash(file.id)}
-                            className="px-2.5 py-1 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/40 text-[11px]"
+                            className="flex-1 py-1.5 rounded-lg bg-emerald-950 text-emerald-300 border border-emerald-800/40 font-bold"
                           >
                             ♻️ Restore
                           </button>
                           <button
+                            type="button"
                             onClick={() => purgePermanently(file.id)}
-                            className="px-2.5 py-1 rounded bg-rose-950 text-rose-300 border border-rose-800/40 text-[11px]"
+                            className="flex-1 py-1.5 rounded-lg bg-rose-950 text-rose-300 border border-rose-800/40 font-bold"
                           >
-                            💥 Purge Permanently
+                            💥 Delete Forever
                           </button>
                         </div>
                       ) : (
                         <>
+                          <div className="flex flex-wrap gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openFileAction('rename', file)}
+                              className="px-2 py-1 rounded bg-[#030712] border border-cyan-900/30 text-slate-300 hover:text-cyan-300"
+                            >
+                              Rename
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openFileAction('edit', file)}
+                              className="px-2 py-1 rounded bg-[#030712] border border-cyan-900/30 text-slate-300 hover:text-cyan-300"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => duplicateVaultFile(file)}
+                              className="px-2 py-1 rounded bg-[#030712] border border-cyan-900/30 text-slate-300 hover:text-cyan-300"
+                            >
+                              Duplicate
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openFileAction('move', file)}
+                              className="px-2 py-1 rounded bg-[#030712] border border-cyan-900/30 text-slate-300 hover:text-cyan-300"
+                            >
+                              Move
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openFileAction('copy', file)}
+                              className="px-2 py-1 rounded bg-[#030712] border border-cyan-900/30 text-slate-300 hover:text-cyan-300"
+                            >
+                              Copy
+                            </button>
+                          </div>
                           <button
-                            onClick={() => handleDirectDownload(file)}
-                            className="text-cyan-400 hover:underline flex items-center space-x-1"
-                          >
-                            <span>⚡</span>
-                            <span>Direct Download</span>
-                          </button>
-                          <button
+                            type="button"
                             onClick={() => moveToTrash(file.id)}
-                            className="text-rose-400/80 hover:text-rose-300 text-xs"
+                            className="px-2 py-1 rounded bg-rose-950/60 border border-rose-800/40 text-rose-300 hover:bg-rose-950"
                           >
-                            🗑️
+                            Trash
                           </button>
                         </>
                       )}
@@ -1751,298 +2467,369 @@ export default function AuraVIPSecretLoungeV6() {
           </div>
         )}
 
-        {/* TAB 3: PRO VIDEO STUDIO */}
+        {/* TAB 3: PRO VIDEO & THUMBNAIL STUDIO */}
         {activeTab === 'video_studio' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 shadow-xl space-y-4">
               <div className="flex items-center justify-between pb-2 border-b border-cyan-900/30">
-                <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">Pro Video Speed Studio</h3>
-                <span className="text-xs font-mono text-cyan-400">Current: {videoPlaybackRate}x</span>
+                <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">
+                  Pro Video Player
+                </h3>
+                <span className="text-xs font-mono text-cyan-400">{videoPlaybackRate}x</span>
               </div>
 
-              <div className="rounded-xl overflow-hidden bg-black border border-cyan-900/40 aspect-video flex items-center justify-center">
-                <video
-                  ref={proVideoRef}
-                  src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
-                  controls
-                  className="w-full h-full object-contain"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <p className="text-xs text-slate-400">Select Precision Playback Speed Multiplier:</p>
-                <div className="flex items-center space-x-2">
-                  {[0.5, 1.0, 1.25, 1.5, 2.0].map((rate) => (
-                    <button
-                      key={rate}
-                      onClick={() => setVideoPlaybackRate(rate)}
-                      className={`flex-1 py-1.5 rounded-xl border text-xs font-mono font-bold transition ${
-                        videoPlaybackRate === rate
-                          ? 'bg-cyan-950 text-cyan-300 border-cyan-400'
-                          : 'bg-[#030712] border-cyan-900/40 text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {rate}x
-                    </button>
-                  ))}
+              {studioVideos.length > 0 ? (
+                <>
+                  <select
+                    value={activeStudioVideo?.id || ''}
+                    onChange={(e) => setSelectedStudioVideoId(e.target.value)}
+                    className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-xs text-slate-200"
+                  >
+                    {studioVideos.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        🎬 {v.name} ({v.sizeFormatted})
+                      </option>
+                    ))}
+                  </select>
+                  <div className="rounded-xl overflow-hidden bg-black border border-cyan-900/40 aspect-video flex items-center justify-center">
+                    <video
+                      key={activeStudioVideo?.url}
+                      ref={proVideoRef}
+                      src={activeStudioVideo?.url}
+                      controls
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="rounded-xl bg-[#030712] border border-cyan-900/40 aspect-video flex flex-col items-center justify-center p-6 text-center space-y-3">
+                  <p className="text-xs text-slate-400">
+                    Upload a real video to your Vault to play it here with speed controls.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => videoInputRef.current?.click()}
+                    className="px-4 py-2 rounded-xl bg-cyan-500 text-black font-bold text-xs"
+                  >
+                    + Upload Video
+                  </button>
                 </div>
+              )}
+
+              <div className="flex items-center space-x-2">
+                {[0.5, 1.0, 1.25, 1.5, 2.0].map((rate) => (
+                  <button
+                    type="button"
+                    key={rate}
+                    onClick={() => setVideoPlaybackRate(rate)}
+                    className={`flex-1 py-1.5 rounded-xl border text-xs font-mono font-bold transition ${
+                      videoPlaybackRate === rate
+                        ? 'bg-cyan-950 text-cyan-300 border-cyan-400'
+                        : 'bg-[#030712] border-cyan-900/40 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {rate}x
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* 4K Thumbnail Studio */}
+            {/* Thumbnail Studio */}
             <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 shadow-xl space-y-4">
               <div className="flex items-center justify-between pb-2 border-b border-cyan-900/30">
-                <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">4K Thumbnail Studio</h3>
-                <span className="text-xs font-mono text-amber-400">Ultra-HD Canvas</span>
+                <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">
+                  Thumbnail Studio
+                </h3>
+                <button
+                  type="button"
+                  onClick={exportThumbnailToVault}
+                  className="px-3 py-1 rounded-lg bg-cyan-500 text-black font-bold text-xs"
+                >
+                  Save PNG to Vault
+                </button>
               </div>
 
               <div
-                className={`rounded-xl aspect-video p-6 flex flex-col justify-between border relative overflow-hidden transition-all duration-300 ${
-                  thumbTheme === 'cyan' ? 'bg-gradient-to-tr from-[#030712] via-[#082f49] to-[#0e7490] border-cyan-500/50 shadow-cyan-950/50' :
-                  thumbTheme === 'gold' ? 'bg-gradient-to-tr from-[#030712] via-[#451a03] to-[#b45309] border-amber-500/50 shadow-amber-950/50' :
-                  thumbTheme === 'crimson' ? 'bg-gradient-to-tr from-[#030712] via-[#4c0519] to-[#be123c] border-rose-500/50 shadow-rose-950/50' :
-                  thumbTheme === 'purple' ? 'bg-gradient-to-tr from-[#030712] via-[#2e1065] to-[#7e22ce] border-purple-500/50 shadow-purple-950/50' :
-                  'bg-gradient-to-tr from-[#030712] via-[#022c22] to-[#047857] border-emerald-500/50 shadow-emerald-950/50'
+                className={`rounded-xl aspect-video p-6 flex flex-col justify-between border ${
+                  thumbTheme === 'cyan'
+                    ? 'bg-gradient-to-tr from-[#030712] via-[#082f49] to-[#0e7490] border-cyan-500/50'
+                    : thumbTheme === 'gold'
+                    ? 'bg-gradient-to-tr from-[#030712] via-[#451a03] to-[#b45309] border-amber-500/50'
+                    : thumbTheme === 'crimson'
+                    ? 'bg-gradient-to-tr from-[#030712] via-[#4c0519] to-[#be123c] border-rose-500/50'
+                    : thumbTheme === 'purple'
+                    ? 'bg-gradient-to-tr from-[#030712] via-[#2e1065] to-[#7e22ce] border-purple-500/50'
+                    : 'bg-gradient-to-tr from-[#030712] via-[#022c22] to-[#047857] border-emerald-500/50'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-black px-2 py-0.5 rounded bg-black/80 text-cyan-300 border border-cyan-400/40">
-                    AURA VIP 4K
+                    AURA VIP STUDIO
                   </span>
                   <span className="text-xl">⚡</span>
                 </div>
-
                 <div className="space-y-1">
-                  <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight leading-tight drop-shadow-md">
-                    {thumbHeadline || "HEADLINE PREVIEW"}
+                  <h2 className="text-lg md:text-xl font-black text-white uppercase tracking-tight">
+                    {thumbHeadline || 'HEADLINE'}
                   </h2>
-                  <p className="text-xs font-bold text-cyan-300 uppercase tracking-wider drop-shadow-sm">
-                    {thumbSubtitle || "SUBTITLE TEXT"}
+                  <p className="text-xs font-bold text-cyan-300 uppercase tracking-wider">
+                    {thumbSubtitle || 'SUBTITLE'}
                   </p>
-                </div>
-
-                <div className="flex items-center justify-between text-[10px] text-slate-300 font-mono">
-                  <span>@aurafounder</span>
-                  <span>ENTERPRISE MASTERCLASS</span>
                 </div>
               </div>
 
-              <div className="space-y-2.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <input
                   type="text"
-                  placeholder="Thumbnail Headline..."
                   value={thumbHeadline}
                   onChange={(e) => setThumbHeadline(e.target.value)}
-                  className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
+                  placeholder="Headline"
+                  className="bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
                 />
                 <input
                   type="text"
-                  placeholder="Subtitle..."
                   value={thumbSubtitle}
                   onChange={(e) => setThumbSubtitle(e.target.value)}
-                  className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
+                  placeholder="Subtitle"
+                  className="bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
                 />
+              </div>
 
-                <div className="flex items-center space-x-2 pt-1">
-                  <span className="text-slate-400">Palette:</span>
-                  {(['cyan', 'gold', 'crimson', 'purple', 'emerald'] as const).map((t) => (
-                    <button
-                      key={t}
-                      onClick={() => setThumbTheme(t)}
-                      className={`px-2.5 py-1 rounded-lg border text-[11px] capitalize ${
-                        thumbTheme === t ? 'border-cyan-400 text-cyan-300 bg-cyan-950' : 'border-cyan-900/40 text-slate-400'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
+              <div className="flex flex-wrap gap-2 text-xs">
+                {(['cyan', 'gold', 'crimson', 'purple', 'emerald'] as const).map((t) => (
+                  <button
+                    type="button"
+                    key={t}
+                    onClick={() => setThumbTheme(t)}
+                    className={`px-3 py-1 rounded-lg border capitalize ${
+                      thumbTheme === t
+                        ? 'bg-cyan-950 text-cyan-300 border-cyan-400'
+                        : 'bg-[#030712] text-slate-400 border-cyan-900/40'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
         )}
 
-        {/* TAB 4: 16 AUTONOMOUS AI ENGINES */}
+        {/* TAB 4: 16 AI ENGINES */}
         {activeTab === 'ai_studio' && (
-          <div className="space-y-6">
-            <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 shadow-xl space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-cyan-900/30">
-                <div className="flex items-center space-x-2">
-                  <span className="text-cyan-400 text-lg">🧠</span>
-                  <h2 className="text-sm font-bold uppercase tracking-wider text-slate-200">
-                    16 Autonomous AI Creative Intelligence Engines
-                  </h2>
-                </div>
-                <span className="text-xs font-mono text-cyan-400 bg-cyan-950/80 px-2.5 py-1 rounded-full border border-cyan-800/40">
-                  Active Model: Aura-Neural-v6
-                </span>
+          <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-6 shadow-xl space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-cyan-900/30">
+              <div>
+                <h2 className="text-base font-bold text-cyan-300 uppercase tracking-wider">
+                  16 AI Creative Engines
+                </h2>
+                <p className="text-xs text-slate-400">Select an engine and enter your prompt</p>
               </div>
+            </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2">
-                {[
-                  { id: 'caption', label: 'Caption Generator', icon: '📝' },
-                  { id: 'hashtags', label: 'Viral Hashtags', icon: '#️⃣' },
-                  { id: 'seo_title', label: 'SEO Titles', icon: '🎯' },
-                  { id: 'description', label: 'Description', icon: '📄' },
-                  { id: 'script', label: 'Video Script', icon: '🎬' },
-                  { id: 'blog', label: 'Blog Article', icon: '✍️' },
-                  { id: 'rewrite', label: 'Content Rewrite', icon: '🔄' },
-                  { id: 'hook', label: 'Viral Hooks', icon: '🎣' },
-                  { id: 'translate', label: 'Translation', icon: '🌐' },
-                  { id: 'summary', label: 'Summarizer', icon: '📌' },
-                  { id: 'thumb_prompt', label: 'Thumbnail Prompt', icon: '🖼️' },
-                  { id: 'image_prompt', label: 'Image Prompt', icon: '🎨' },
-                  { id: 'video_prompt', label: 'Video Prompt', icon: '🎥' },
-                  { id: 'planner', label: '7-Day Planner', icon: '📅' },
-                  { id: 'grammar', label: 'Grammar Fix', icon: '✅' },
-                  { id: 'code_explainer', label: 'Code Explainer', icon: '💻' }
-                ].map((eng) => (
-                  <button
-                    key={eng.id}
-                    onClick={() => setAiEngine(eng.id)}
-                    className={`p-2 rounded-xl border text-center flex flex-col items-center justify-center space-y-1 transition ${
-                      aiEngine === eng.id
-                        ? 'bg-cyan-950 text-cyan-300 border-cyan-400 shadow-lg shadow-cyan-950/50'
-                        : 'bg-[#030712] border-cyan-900/40 text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <span className="text-base">{eng.icon}</span>
-                    <span className="text-[10px] font-bold leading-tight">{eng.label}</span>
-                  </button>
-                ))}
-              </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              {aiEnginesList.map((eng) => (
+                <button
+                  type="button"
+                  key={eng.id}
+                  onClick={() => setAiEngine(eng.id)}
+                  className={`p-2.5 rounded-xl border text-left font-semibold transition ${
+                    aiEngine === eng.id
+                      ? 'bg-cyan-950 text-cyan-300 border-cyan-400'
+                      : 'bg-[#030712] border-cyan-900/40 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {eng.label}
+                </button>
+              ))}
+            </div>
 
-              <div className="space-y-3 pt-2">
-                <textarea
-                  rows={3}
-                  placeholder={`Provide input context for [${aiEngine.toUpperCase()}] engine...`}
-                  value={aiInputPrompt}
-                  onChange={(e) => setAiInputPrompt(e.target.value)}
-                  className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl p-3.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400"
-                />
+            <textarea
+              rows={3}
+              placeholder="Enter prompt for selected AI engine..."
+              value={aiInputPrompt}
+              onChange={(e) => setAiInputPrompt(e.target.value)}
+              className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl p-3 text-xs text-slate-100"
+            />
 
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-slate-400 font-mono">Engine Latency: ~0.8s</span>
-                  <button
-                    onClick={runAiEngine}
-                    disabled={isAiLoading}
-                    className="px-6 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-extrabold text-xs shadow-lg shadow-cyan-500/20"
-                  >
-                    {isAiLoading ? 'Synthesizing...' : 'Execute AI Engine ⚡'}
-                  </button>
-                </div>
-              </div>
-
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={runAiEngine}
+                disabled={isAiLoading}
+                className="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-extrabold text-xs"
+              >
+                {isAiLoading ? 'Running...' : 'Run Engine ⚡'}
+              </button>
               {aiOutputResult && (
-                <div className="mt-4 p-4 rounded-xl bg-[#030712] border border-cyan-800/40 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-cyan-300">Generated Synthesis Result</span>
-                    <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(aiOutputResult);
-                        showToast("📋 Copied result to clipboard!");
-                      }}
-                      className="text-xs text-cyan-400 hover:underline"
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(aiOutputResult);
+                    showToast('AI output copied!');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#030712] border border-cyan-900/40 text-xs text-cyan-300"
+                >
+                  Copy Result
+                </button>
+              )}
+            </div>
+
+            {aiOutputResult && (
+              <div className="p-4 rounded-xl bg-[#030712] border border-cyan-800/40 text-xs text-slate-200 whitespace-pre-line">
+                {aiOutputResult}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 5: DOWNLOAD CENTER (LINK, COUNTER, HISTORY, SHARE, COPY, QR) */}
+        {activeTab === 'downloads' && (
+          <div className="space-y-6">
+            <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 md:p-6 shadow-xl space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-cyan-900/30">
+                <div>
+                  <h2 className="text-base font-bold text-cyan-300 uppercase tracking-wider">
+                    Download & Share Center
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Total Downloads: {totalDownloadsCount} • Shareable Links & QR Codes
+                  </p>
+                </div>
+              </div>
+
+              {activeVaultFiles.length === 0 ? (
+                <p className="text-xs text-slate-400 py-6 text-center">
+                  No active files in Vault. Upload files to generate download links and QR codes.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {activeVaultFiles.map((f) => (
+                    <div
+                      key={f.id}
+                      className="p-3.5 rounded-xl bg-[#030712]/90 border border-cyan-900/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
-                      Copy Output
-                    </button>
-                  </div>
-                  <div className="text-xs text-slate-200 whitespace-pre-line leading-relaxed">
-                    {aiOutputResult}
-                  </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-200 truncate">{f.name}</p>
+                        <p className="text-[10px] text-slate-400 font-mono">
+                          {f.sizeFormatted} • {f.downloadCount} downloads
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => copyFileLink(f)}
+                          className="px-2.5 py-1 rounded-lg bg-[#0a1122] border border-cyan-900/40 text-slate-300 hover:text-cyan-300"
+                        >
+                          Copy Link
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => shareVaultFile(f)}
+                          className="px-2.5 py-1 rounded-lg bg-[#0a1122] border border-cyan-900/40 text-slate-300 hover:text-cyan-300"
+                        >
+                          Share
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openQrModal(f)}
+                          className="px-2.5 py-1 rounded-lg bg-[#0a1122] border border-cyan-900/40 text-cyan-300 hover:border-cyan-400"
+                        >
+                          QR Code
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDirectDownload(f)}
+                          className="px-3 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black font-bold"
+                        >
+                          Download
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Download History */}
+            <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 md:p-6 shadow-xl space-y-3">
+              <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">
+                Download & Share History
+              </h3>
+              {downloadHistory.length === 0 ? (
+                <p className="text-xs text-slate-400">No download activity recorded yet.</p>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {downloadHistory.map((h) => (
+                    <div
+                      key={h.id}
+                      className="p-2.5 rounded-xl bg-[#030712] border border-cyan-900/30 flex items-center justify-between text-xs gap-2"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-bold text-slate-200 truncate block">{h.fileName}</span>
+                        <span className="text-[10px] text-cyan-400 uppercase font-mono">
+                          {h.action} • {h.sizeFormatted}
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-slate-500 font-mono flex-shrink-0">
+                        {h.timeLabel}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
           </div>
         )}
 
-        {/* TAB 5: DOWNLOAD CENTER */}
-        {activeTab === 'downloads' && (
-          <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-6 shadow-xl space-y-6">
-            <div className="flex items-center justify-between pb-3 border-b border-cyan-900/30">
-              <div>
-                <h2 className="text-base font-bold text-cyan-300 uppercase tracking-wider">Direct Download Manager</h2>
-                <p className="text-xs text-slate-400">Zero ad-redirects, direct cloud stream architecture</p>
-              </div>
-              <span className="text-xs font-mono text-emerald-400 bg-emerald-950/80 px-2.5 py-1 rounded-full border border-emerald-800/40">
-                ⚡ 10 Gbps Pipeline Active
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              {vaultFiles.filter(f => !f.isDeleted).map((f) => (
-                <div key={f.id} className="p-3.5 rounded-xl bg-[#030712]/90 border border-cyan-900/30 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-slate-200">{f.name}</p>
-                    <p className="text-[10px] text-slate-400 font-mono">{f.sizeFormatted} • {f.downloadCount} direct downloads</p>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(f.url);
-                        showToast("🔗 Direct link copied to clipboard!");
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-[#0a1122] border border-cyan-900/40 text-slate-300 text-xs hover:text-cyan-300"
-                    >
-                      Copy Link
-                    </button>
-                    <button
-                      onClick={() => handleDirectDownload(f)}
-                      className="px-3 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-xs"
-                    >
-                      Download
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 6: ANALYTICS */}
+        {/* TAB 6: REAL ANALYTICS (ZERO FAKE NUMBERS) */}
         {activeTab === 'analytics' && (
           <div className="space-y-6">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-4 shadow-xl">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Earnings</p>
-                <p className="text-xl font-black text-emerald-400 mt-1">$5,420.00</p>
-                <p className="text-[10px] text-emerald-500 font-mono mt-0.5">↑ +18.4% this month</p>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Active Files
+                </p>
+                <p className="text-xl font-black text-cyan-300 mt-1">{activeVaultFiles.length}</p>
               </div>
               <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-4 shadow-xl">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Broadcast Views</p>
-                <p className="text-xl font-black text-cyan-300 mt-1">128.4K</p>
-                <p className="text-[10px] text-cyan-500 font-mono mt-0.5">↑ +22.1% surge</p>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Total Downloads
+                </p>
+                <p className="text-xl font-black text-emerald-400 mt-1">{totalDownloadsCount}</p>
               </div>
               <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-4 shadow-xl">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Direct Downloads</p>
-                <p className="text-xl font-black text-blue-400 mt-1">8,940</p>
-                <p className="text-[10px] text-blue-500 font-mono mt-0.5">High direct bandwidth</p>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Broadcasts
+                </p>
+                <p className="text-xl font-black text-blue-400 mt-1">
+                  {posts.length} ({totalPostViews} views)
+                </p>
               </div>
               <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-4 shadow-xl">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Vault Storage</p>
-                <p className="text-xl font-black text-purple-400 mt-1">1.2 GB / 50 GB</p>
-                <p className="text-[10px] text-purple-500 font-mono mt-0.5">2.4% capacity utilized</p>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Vault Storage
+                </p>
+                <p className="text-xl font-black text-purple-400 mt-1">
+                  {formatBytes(totalVaultBytes)}
+                </p>
               </div>
             </div>
 
-            {/* 7-Day Performance Chart */}
             <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-6 shadow-xl space-y-4">
-              <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">7-Day Creator Engagement Metrics</h3>
-              <div className="h-44 w-full flex items-end justify-between gap-2 pt-6 px-4">
-                {[
-                  { day: 'Mon', val: 65, amount: '$620' },
-                  { day: 'Tue', val: 80, amount: '$810' },
-                  { day: 'Wed', val: 45, amount: '$430' },
-                  { day: 'Thu', val: 95, amount: '$990' },
-                  { day: 'Fri', val: 110, amount: '$1,200' },
-                  { day: 'Sat', val: 75, amount: '$740' },
-                  { day: 'Sun', val: 60, amount: '$630' }
-                ].map((bar, bIdx) => (
-                  <div key={bIdx} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group">
-                    <span className="text-[9px] font-mono text-cyan-400 opacity-0 group-hover:opacity-100 transition">{bar.amount}</span>
+              <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">
+                7-Day Real Activity (Uploads, Posts & Downloads)
+              </h3>
+              <div className="h-44 w-full flex items-end justify-between gap-2 pt-6 px-2">
+                {weeklyActivityBars.map((bar, idx) => (
+                  <div
+                    key={idx}
+                    className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end"
+                  >
+                    <span className="text-[10px] font-mono text-cyan-400">{bar.count}</span>
                     <div
-                      style={{ height: `${bar.val}%` }}
-                      className="w-full max-w-[42px] bg-gradient-to-t from-cyan-600 to-cyan-300 rounded-t-lg group-hover:from-cyan-400 group-hover:to-blue-300 transition-all duration-300"
+                      style={{ height: `${bar.pct}%` }}
+                      className="w-full max-w-[42px] bg-gradient-to-t from-cyan-600 to-cyan-300 rounded-t-lg transition-all duration-300"
                     />
                     <span className="text-[10px] text-slate-400 font-mono">{bar.day}</span>
                   </div>
@@ -2056,45 +2843,76 @@ export default function AuraVIPSecretLoungeV6() {
         {activeTab === 'security' && (
           <div className="space-y-6">
             <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-6 shadow-xl space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-cyan-900/30">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-cyan-900/30">
                 <div>
-                  <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">JSON Database Backup & Restore</h3>
-                  <p className="text-xs text-slate-400">Complete IndexedDB snapshot exporter and disaster recovery engine</p>
+                  <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">
+                    Database Backup & Restore
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Export or restore your profile, vault metadata, broadcasts & logs
+                  </p>
                 </div>
-                <button
-                  onClick={exportDatabaseJSON}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-extrabold text-xs shadow-lg shadow-cyan-500/20"
-                >
-                  Export Complete JSON Backup 💾
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => jsonImportInputRef.current?.click()}
+                    className="px-4 py-2 rounded-xl bg-[#030712] border border-cyan-900/50 text-cyan-300 font-bold text-xs"
+                  >
+                    Import JSON Backup
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exportDatabaseJSON}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-extrabold text-xs"
+                  >
+                    Export JSON Backup 💾
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                 <div className="p-3 rounded-xl bg-[#030712] border border-cyan-900/30">
-                  <p className="text-slate-400 text-[10px] uppercase">Active Role Badge</p>
+                  <p className="text-slate-400 text-[10px] uppercase">Account Role</p>
                   <p className="text-cyan-300 font-bold mt-1">{profile.roleBadge}</p>
                 </div>
                 <div className="p-3 rounded-xl bg-[#030712] border border-cyan-900/30">
-                  <p className="text-slate-400 text-[10px] uppercase">Database Engine</p>
-                  <p className="text-emerald-400 font-bold mt-1">IndexedDB (v5 Store + v6 Mirror)</p>
+                  <p className="text-slate-400 text-[10px] uppercase">Storage Engine</p>
+                  <p className="text-emerald-400 font-bold mt-1">IndexedDB (aura_v5_store)</p>
                 </div>
                 <div className="p-3 rounded-xl bg-[#030712] border border-cyan-900/30">
-                  <p className="text-slate-400 text-[10px] uppercase">HTTPS Encryption</p>
-                  <p className="text-blue-400 font-bold mt-1">TLS 1.3 Active (Vercel Edge)</p>
+                  <p className="text-slate-400 text-[10px] uppercase">Connection</p>
+                  <p className="text-blue-400 font-bold mt-1">
+                    {isOnline ? 'Online (Active)' : 'Offline Mode'}
+                  </p>
                 </div>
               </div>
             </div>
 
             <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-6 shadow-xl space-y-3">
-              <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">Security Activity Audit Logs</h3>
+              <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">
+                Activity Audit Logs
+              </h3>
               <div className="space-y-2 max-h-60 overflow-y-auto">
                 {auditLogs.map((log) => (
-                  <div key={log.id} className="p-2.5 rounded-xl bg-[#030712] border border-cyan-900/30 flex items-center justify-between text-xs">
-                    <div className="flex items-center space-x-2">
-                      <span className={`w-2 h-2 rounded-full ${log.status === 'SUCCESS' ? 'bg-emerald-400' : log.status === 'WARNING' ? 'bg-amber-400' : 'bg-rose-400'}`} />
-                      <span className="text-slate-200">{log.action}</span>
+                  <div
+                    key={log.id}
+                    className="p-2.5 rounded-xl bg-[#030712] border border-cyan-900/30 flex items-center justify-between text-xs gap-2"
+                  >
+                    <div className="flex items-center space-x-2 min-w-0">
+                      <span
+                        className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                          log.status === 'SUCCESS'
+                            ? 'bg-emerald-400'
+                            : log.status === 'WARNING'
+                            ? 'bg-amber-400'
+                            : 'bg-rose-400'
+                        }`}
+                      />
+                      <span className="text-slate-200 truncate">{log.action}</span>
                     </div>
-                    <span className="text-[10px] text-slate-500 font-mono">{log.timestamp}</span>
+                    <span className="text-[10px] text-slate-500 font-mono flex-shrink-0">
+                      {log.timestamp}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -2102,95 +2920,193 @@ export default function AuraVIPSecretLoungeV6() {
           </div>
         )}
 
-        {/* TAB 8: CREATOR PROFILE */}
+        {/* TAB 8: CREATOR PROFILE (CIRCULAR AVATAR, REAL UPLOADS, 4 OWNER BADGES, ONLINE STATUS) */}
         {activeTab === 'profile' && (
-          <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-6 shadow-xl space-y-6">
+          <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 md:p-6 shadow-xl space-y-6">
             <div className="flex items-center justify-between pb-3 border-b border-cyan-900/30">
-              <h2 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">Permanent Creator Profile</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">
+                  Owner Profile
+                </h2>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                    isOnline
+                      ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
+                      : 'bg-slate-900 text-slate-400 border-slate-700'
+                  }`}
+                >
+                  ● {isOnline ? 'Online' : 'Offline'}
+                </span>
+              </div>
               <button
+                type="button"
                 onClick={() => {
                   if (isEditingProfile) {
-                    setProfile(editProfileForm);
-                    saveAllToStorage(editProfileForm, undefined, undefined);
-                    addAuditLog("Updated VIP Creator Profile", "edit", "SUCCESS");
-                    showToast("👑 Profile updated & saved to IndexedDB!");
+                    const updated = { ...editProfileForm, isOwner: true };
+                    setProfile(updated);
+                    saveAllToStorage(updated);
+                    addAuditLog('Updated Owner Profile', 'edit', 'SUCCESS');
+                    showToast('Profile saved!');
                   }
                   setIsEditingProfile(!isEditingProfile);
                 }}
                 className="px-4 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs"
               >
-                {isEditingProfile ? 'Save Changes' : 'Edit Profile'}
+                {isEditingProfile ? 'Save Profile' : 'Edit Profile'}
               </button>
             </div>
 
             {isEditingProfile ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                <div className="space-y-1">
-                  <label className="text-slate-400">Display Name</label>
-                  <input
-                    type="text"
-                    value={editProfileForm.displayName}
-                    onChange={(e) => setEditProfileForm({ ...editProfileForm, displayName: e.target.value })}
-                    className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
-                  />
+              <div className="space-y-4 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => avatarInputRef.current?.click()}
+                    className="p-3 rounded-xl bg-[#030712] border border-cyan-500/40 text-cyan-300 font-bold"
+                  >
+                    📷 Upload Profile Picture
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => coverInputRef.current?.click()}
+                    className="p-3 rounded-xl bg-[#030712] border border-cyan-500/40 text-cyan-300 font-bold"
+                  >
+                    🖼️ Upload Cover Photo
+                  </button>
                 </div>
-                <div className="space-y-1">
-                  <label className="text-slate-400">Handle</label>
-                  <input
-                    type="text"
-                    value={editProfileForm.handle}
-                    onChange={(e) => setEditProfileForm({ ...editProfileForm, handle: e.target.value })}
-                    className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
-                  />
-                </div>
-                <div className="space-y-1 md:col-span-2">
-                  <label className="text-slate-400">Bio</label>
-                  <textarea
-                    rows={3}
-                    value={editProfileForm.bio}
-                    onChange={(e) => setEditProfileForm({ ...editProfileForm, bio: e.target.value })}
-                    className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl p-3 text-slate-100"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-slate-400">Avatar Image URL</label>
-                  <input
-                    type="text"
-                    value={editProfileForm.avatarUrl}
-                    onChange={(e) => setEditProfileForm({ ...editProfileForm, avatarUrl: e.target.value })}
-                    className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-slate-400">Cover Banner URL</label>
-                  <input
-                    type="text"
-                    value={editProfileForm.coverUrl}
-                    onChange={(e) => setEditProfileForm({ ...editProfileForm, coverUrl: e.target.value })}
-                    className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
-                  />
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-slate-400">Display Name</label>
+                    <input
+                      type="text"
+                      value={editProfileForm.displayName}
+                      onChange={(e) =>
+                        setEditProfileForm({ ...editProfileForm, displayName: e.target.value })
+                      }
+                      className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-slate-400">Username / Handle</label>
+                    <input
+                      type="text"
+                      value={editProfileForm.handle}
+                      onChange={(e) =>
+                        setEditProfileForm({ ...editProfileForm, handle: e.target.value })
+                      }
+                      className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
+                    />
+                  </div>
+                  <div className="space-y-1 md:col-span-2">
+                    <label className="text-slate-400">Bio</label>
+                    <textarea
+                      rows={3}
+                      value={editProfileForm.bio}
+                      onChange={(e) =>
+                        setEditProfileForm({ ...editProfileForm, bio: e.target.value })
+                      }
+                      className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl p-3 text-slate-100"
+                    />
+                  </div>
+                  <div className="space-y-1 md:col-span-2">
+                    <label className="text-slate-400">Role / Verification Title</label>
+                    <input
+                      type="text"
+                      value={editProfileForm.roleBadge}
+                      onChange={(e) =>
+                        setEditProfileForm({ ...editProfileForm, roleBadge: e.target.value })
+                      }
+                      className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
+                    />
+                  </div>
+                  <div className="md:col-span-2 pt-2 border-t border-cyan-900/30 space-y-2">
+                    <label className="text-cyan-300 font-bold uppercase tracking-wider block">
+                      9 Connected Social Links
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {Object.entries(editProfileForm.socials).map(([network, link]) => (
+                        <div key={network} className="space-y-1">
+                          <label className="text-[11px] text-slate-400">{network}</label>
+                          <input
+                            type="url"
+                            value={link}
+                            placeholder={`https://...`}
+                            onChange={(e) =>
+                              setEditProfileForm({
+                                ...editProfileForm,
+                                socials: {
+                                  ...editProfileForm.socials,
+                                  [network]: e.target.value,
+                                },
+                              })
+                            }
+                            className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100 text-xs"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="h-32 rounded-2xl overflow-hidden border border-cyan-900/30 relative">
-                  <img src={profile.coverUrl} alt="Cover" className="w-full h-full object-cover" />
-                </div>
-                <div className="flex items-center space-x-4 -mt-12 px-4 relative">
+                <div className="h-36 md:h-44 rounded-2xl overflow-hidden border border-cyan-900/30 relative">
                   <img
-                    src={profile.avatarUrl}
-                    alt="Avatar"
-                    className="w-20 h-20 rounded-full object-cover border-4 border-[#030712] shadow-xl"
+                    src={profile.coverUrl}
+                    alt="Cover"
+                    className="w-full h-full object-cover"
                   />
-                  <div className="pt-6">
-                    <h3 className="text-base font-extrabold text-slate-100">{profile.displayName}</h3>
-                    <p className="text-xs font-mono text-cyan-400">{profile.handle} • {profile.roleBadge}</p>
+                  <button
+                    type="button"
+                    onClick={() => coverInputRef.current?.click()}
+                    className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-black/70 border border-cyan-500/40 text-[11px] text-cyan-300 font-semibold"
+                  >
+                    📷 Change Cover
+                  </button>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-end gap-4 -mt-12 px-3 relative">
+                  <div className="relative w-24 h-24 flex-shrink-0">
+                    <img
+                      src={profile.avatarUrl}
+                      alt={profile.displayName}
+                      className="w-24 h-24 rounded-full object-cover aspect-square border-4 border-[#030712] ring-2 ring-cyan-400 shadow-xl bg-[#030712]"
+                    />
+                    <span
+                      className={`absolute bottom-1 right-1 w-4 h-4 rounded-full border-2 border-[#030712] ${
+                        isOnline ? 'bg-emerald-400' : 'bg-slate-500'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => avatarInputRef.current?.click()}
+                      title="Change Profile Picture"
+                      className="absolute -bottom-1 left-0 px-2 py-0.5 rounded-full bg-cyan-500 text-black text-[10px] font-bold"
+                    >
+                      📷
+                    </button>
+                  </div>
+
+                  <div className="pt-2 space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-lg font-extrabold text-slate-100">
+                        {profile.displayName}
+                      </h3>
+                      {renderOwnerBadges(profile.isOwner !== false, false)}
+                    </div>
+                    <p className="text-xs font-mono text-cyan-400">
+                      {profile.handle} • {profile.roleBadge}
+                    </p>
                   </div>
                 </div>
-                <p className="text-xs text-slate-300 leading-relaxed px-4">{profile.bio}</p>
 
-                <div className="pt-4 border-t border-cyan-900/30 px-4">
-                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Connected Creator Networks</h4>
+                <p className="text-xs text-slate-300 leading-relaxed px-3">{profile.bio}</p>
+
+                <div className="pt-4 border-t border-cyan-900/30 px-3">
+                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                    Connected Networks
+                  </h4>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                     {Object.entries(profile.socials).map(([net, url]) => (
                       <a
@@ -2210,90 +3126,353 @@ export default function AuraVIPSecretLoungeV6() {
             )}
           </div>
         )}
-
       </main>
 
-      {/* PERSISTENT FLOATING AUDIO PLAYER */}
-      <div className="sticky bottom-0 z-50 bg-[#030712]/95 backdrop-blur-2xl border-t border-cyan-900/40 px-4 md:px-8 py-2.5 shadow-2xl flex items-center justify-between gap-4">
-        <div className="flex items-center space-x-3">
-          <button
-            onClick={() => togglePlayAudio()}
-            className="w-9 h-9 rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 flex items-center justify-center text-black font-black text-sm shadow-lg shadow-cyan-500/20 active:scale-95 transition"
-          >
-            {isAudioPlaying ? '❚❚' : '▶'}
-          </button>
-          <div>
-            <p className="text-xs font-bold text-slate-200 truncate max-w-[160px] sm:max-w-xs">{audioTitle}</p>
-            <p className="text-[10px] text-cyan-400 font-mono">
-              {Math.floor(audioProgress)}s / {Math.floor(audioDuration) || 0}s
-            </p>
-          </div>
+      {/* FIXED BOTTOM NAVIGATION BAR (SINGLE NAVIGATION, ALWAYS AT BOTTOM) */}
+      <nav
+        aria-label="Primary Bottom Navigation"
+        className="fixed bottom-0 inset-x-0 z-50 bg-[#030712]/95 backdrop-blur-2xl border-t border-cyan-900/40 safe-bottom"
+      >
+        <div className="max-w-4xl mx-auto px-2 py-1.5 flex items-center justify-between overflow-x-auto no-scrollbar gap-1">
+          {bottomNavItems.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                type="button"
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex-1 min-w-[60px] flex flex-col items-center justify-center py-1.5 px-1 rounded-xl transition ${
+                  isActive
+                    ? 'bg-cyan-950/90 text-cyan-300 border border-cyan-500/50'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <span className="text-base leading-none">{tab.icon}</span>
+                <span className="text-[10px] font-bold mt-1 truncate max-w-full">
+                  {tab.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
-
-        <div className="flex-1 max-w-md hidden sm:flex items-center space-x-2">
-          <input
-            type="range"
-            min={0}
-            max={audioDuration || 100}
-            value={audioProgress}
-            onChange={handleAudioSeek}
-            className="w-full accent-cyan-400 h-1 bg-[#0a1122] rounded cursor-pointer"
-          />
-        </div>
-
-        <div className="flex items-center space-x-2">
-          <span className="text-[10px] font-mono text-slate-400 bg-cyan-950/60 px-2 py-0.5 rounded border border-cyan-800/30">
-            Background Streaming Active
-          </span>
-        </div>
-      </div>
+      </nav>
 
       {/* TOAST */}
       {toastMessage && (
-        <div className="fixed bottom-16 right-4 z-50 px-4 py-2.5 rounded-xl bg-cyan-950/95 border border-cyan-400/80 text-cyan-200 text-xs font-bold shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200">
+        <div className="fixed bottom-20 right-4 z-50 px-4 py-2.5 rounded-xl bg-cyan-950/95 border border-cyan-400/80 text-cyan-200 text-xs font-bold shadow-2xl">
           {toastMessage}
         </div>
       )}
 
-      {/* UPLOAD MODAL */}
+      {/* REAL UPLOAD CENTER MODAL */}
       {isUploadModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0a1122] border border-cyan-900/60 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+          <div className="bg-[#0a1122] border border-cyan-900/60 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between pb-2 border-b border-cyan-900/40">
-              <h3 className="text-sm font-bold text-cyan-300">Upload to Cloud Vault</h3>
-              <button onClick={() => setIsUploadModalOpen(false)} className="text-slate-400 hover:text-slate-200 text-sm">
+              <h3 className="text-sm font-bold text-cyan-300">Real File Upload Center</h3>
+              <button
+                type="button"
+                onClick={() => setIsUploadModalOpen(false)}
+                className="text-slate-400 hover:text-slate-200 text-sm"
+              >
                 ✕
               </button>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Select files from your local Android device or capture photo/video directly using your camera.
+            <p className="text-xs text-slate-300">
+              {isUploading
+                ? 'Saving files into Vault storage...'
+                : 'Choose a source to upload real files:'}
             </p>
-            <div className="grid grid-cols-2 gap-3 pt-2">
+            <div className="grid grid-cols-2 gap-2.5 text-xs font-bold">
               <button
-                onClick={() => {
-                  fileInputRef.current?.click();
-                  setIsUploadModalOpen(false);
-                }}
-                className="p-4 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200 text-xs font-bold text-center space-y-1 transition"
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="p-3 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
               >
-                <div className="text-2xl">📁</div>
-                <div>Device Files</div>
+                📁 Device Gallery / Files
               </button>
               <button
-                onClick={() => {
-                  cameraInputRef.current?.click();
-                  setIsUploadModalOpen(false);
-                }}
-                className="p-4 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200 text-xs font-bold text-center space-y-1 transition"
+                type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                className="p-3 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
               >
-                <div className="text-2xl">📷</div>
-                <div>Camera Snap</div>
+                📷 Camera Capture
+              </button>
+              <button
+                type="button"
+                onClick={() => videoInputRef.current?.click()}
+                className="p-3 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
+              >
+                🎬 Video Files
+              </button>
+              <button
+                type="button"
+                onClick={() => audioInputRef.current?.click()}
+                className="p-3 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
+              >
+                🎵 Audio Tracks
+              </button>
+              <button
+                type="button"
+                onClick={() => pdfInputRef.current?.click()}
+                className="p-3 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
+              >
+                📕 PDF Documents
+              </button>
+              <button
+                type="button"
+                onClick={() => zipInputRef.current?.click()}
+                className="p-3 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
+              >
+                📦 ZIP / Archives
+              </button>
+              <button
+                type="button"
+                onClick={() => docInputRef.current?.click()}
+                className="col-span-2 p-3 rounded-xl bg-[#030712] border border-cyan-900/40 hover:border-cyan-400 text-slate-200"
+              >
+                📄 Office & Text Documents
               </button>
             </div>
           </div>
         </div>
       )}
 
+      {/* REAL MEDIA & PDF PREVIEW MODAL */}
+      {previewFile && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0a1122] border border-cyan-900/60 rounded-2xl max-w-3xl w-full p-5 space-y-4 shadow-2xl max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between pb-2 border-b border-cyan-900/40 gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-cyan-300 truncate">{previewFile.name}</h3>
+                <p className="text-[11px] text-slate-400 font-mono">
+                  {previewFile.sizeFormatted} • {previewFile.mimeType || previewFile.category}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewFile(null)}
+                className="px-2.5 py-1 rounded-lg bg-[#030712] text-slate-300 text-xs"
+              >
+                ✕ Close
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-auto rounded-xl bg-[#030712] border border-cyan-900/30 p-2 flex items-center justify-center min-h-[220px]">
+              {previewFile.category === 'image' && previewFile.url && (
+                <img
+                  src={previewFile.url}
+                  alt={previewFile.name}
+                  className="max-h-[62vh] w-auto object-contain rounded-lg"
+                />
+              )}
+              {previewFile.category === 'video' && previewFile.url && (
+                <video
+                  src={previewFile.url}
+                  controls
+                  autoPlay
+                  className="max-h-[62vh] w-full rounded-lg"
+                />
+              )}
+              {previewFile.category === 'audio' && previewFile.url && (
+                <div className="w-full p-6 space-y-3 text-center">
+                  <p className="text-xs font-bold text-cyan-300">🎵 {previewFile.name}</p>
+                  <audio src={previewFile.url} controls autoPlay className="w-full" />
+                </div>
+              )}
+              {(previewFile.name.toLowerCase().endsWith('.pdf') ||
+                previewFile.mimeType === 'application/pdf') &&
+                previewFile.url && (
+                  <div className="space-y-3 w-full">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0a1122] border border-cyan-900/40 rounded-xl p-2.5">
+                    <span className="text-xs text-slate-300">PDF Document Preview</span>
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={previewItem.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-cyan-500 text-black font-bold text-xs"
+                      >
+                        Open PDF in New Tab
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleDirectDownload(previewItem)}
+                        className="px-3 py-1.5 rounded-lg bg-[#030712] border border-cyan-500/40 text-cyan-300 font-bold text-xs"
+                      >
+                        Download PDF
+                      </button>
+                    </div>
+                  </div>
+                  <iframe
+                    src={previewFile.url}
+                    title={previewFile.name}
+                    className="w-full h-[60vh] rounded-lg bg-white"
+                  />
+                </div>
+                )}
+              {previewTextContent && (
+                <pre className="w-full max-h-[60vh] overflow-auto text-[11px] text-cyan-100 p-3 font-mono whitespace-pre-wrap">
+                  {previewTextContent}
+                </pre>
+              )}
+              {previewFile.category !== 'image' &&
+                previewFile.category !== 'video' &&
+                previewFile.category !== 'audio' &&
+                !previewFile.name.toLowerCase().endsWith('.pdf') &&
+                previewFile.mimeType !== 'application/pdf' &&
+                !previewTextContent && (
+                  <div className="p-8 text-center space-y-3">
+                    <p className="text-xs text-slate-300">
+                      Ready to download or open ({previewFile.sizeFormatted}).
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleDirectDownload(previewFile)}
+                      className="px-4 py-2 rounded-xl bg-cyan-500 text-black font-bold text-xs"
+                    >
+                      ⬇ Download File
+                    </button>
+                  </div>
+                )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
+              {previewFile.url && (
+                <a
+                  href={previewFile.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1.5 rounded-xl bg-[#030712] border border-cyan-900/40 text-slate-300"
+                >
+                  Open in New Tab
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => handleDirectDownload(previewFile)}
+                className="px-4 py-1.5 rounded-xl bg-cyan-500 text-black font-bold"
+              >
+                ⬇ Download
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* QR CODE MODAL */}
+      {qrModalData && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0a1122] border border-cyan-900/60 rounded-2xl max-w-sm w-full p-5 space-y-4 text-center shadow-2xl">
+            <div className="flex items-center justify-between pb-2 border-b border-cyan-900/40">
+              <h3 className="text-sm font-bold text-cyan-300">File QR Code</h3>
+              <button
+                type="button"
+                onClick={() => setQrModalData(null)}
+                className="text-slate-400 text-sm"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs font-bold text-slate-200 truncate">{qrModalData.file.name}</p>
+            <img
+              src={qrModalData.dataUrl}
+              alt="QR Code"
+              className="mx-auto w-56 h-56 rounded-xl border border-cyan-500/40"
+            />
+            <p className="text-[10px] text-slate-400 font-mono break-all bg-[#030712] p-2 rounded-lg">
+              {qrModalData.shareUrl}
+            </p>
+            <div className="flex gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => copyFileLink(qrModalData.file)}
+                className="flex-1 py-2 rounded-xl bg-[#030712] border border-cyan-900/40 text-cyan-300 font-bold"
+              >
+                Copy Link
+              </button>
+              <a
+                href={qrModalData.dataUrl}
+                download={`QR_${qrModalData.file.name}.png`}
+                className="flex-1 py-2 rounded-xl bg-cyan-500 text-black font-bold"
+              >
+                Save QR
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RENAME / EDIT / MOVE / COPY MODAL */}
+      {fileActionModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0a1122] border border-cyan-900/60 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl text-xs">
+            <div className="flex items-center justify-between pb-2 border-b border-cyan-900/40">
+              <h3 className="text-sm font-bold text-cyan-300 capitalize">
+                {fileActionModal.mode} File
+              </h3>
+              <button
+                type="button"
+                onClick={() => setFileActionModal(null)}
+                className="text-slate-400 text-sm"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="text-slate-400 block mb-1">File Name</label>
+                <input
+                  type="text"
+                  value={fileActionModal.name}
+                  onChange={(e) =>
+                    setFileActionModal({ ...fileActionModal, name: e.target.value })
+                  }
+                  className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="text-slate-400 block mb-1">Folder</label>
+                <input
+                  type="text"
+                  value={fileActionModal.folder}
+                  onChange={(e) =>
+                    setFileActionModal({ ...fileActionModal, folder: e.target.value })
+                  }
+                  className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl px-3 py-2 text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="text-slate-400 block mb-1">Notes</label>
+                <textarea
+                  rows={2}
+                  value={fileActionModal.notes}
+                  onChange={(e) =>
+                    setFileActionModal({ ...fileActionModal, notes: e.target.value })
+                  }
+                  className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl p-2.5 text-slate-100"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setFileActionModal(null)}
+                className="px-4 py-2 rounded-xl bg-[#030712] text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={submitFileAction}
+                className="px-4 py-2 rounded-xl bg-cyan-500 text-black font-bold capitalize"
+              >
+                Apply {fileActionModal.mode}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

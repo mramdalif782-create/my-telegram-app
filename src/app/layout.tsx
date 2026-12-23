@@ -4,13 +4,13 @@ import { GeistSans } from "geist/font/sans";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Atelier — private club for women who build",
+  title: "Aura VIP Secret Lounge — Enterprise Creator CMS",
   description:
-    "A Telegram-inspired community app for creators: channels, direct messages, stories, and a shared media vault.",
+    "Exclusive bioluminescent creator CMS platform with encrypted vault, broadcast feed, 16 AI engines, video studio, and real-time analytics.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0d1117",
+  themeColor: "#030712",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -18,8 +18,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={GeistSans.variable} data-accent="rose">
-      <body className="bg-obsidian-900 text-ink-100 antialiased">{children}</body>
+    <html lang="en" className={GeistSans.variable} data-accent="sky">
+      <body className="bg-[#030712] text-slate-100 antialiased">{children}</body>
     </html>
   );
 }
