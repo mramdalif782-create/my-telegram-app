@@ -9,6 +9,23 @@ import {
   formatBytes,
   fileToDataUrl,
 } from '@/lib/vaultStorage';
+import {
+  EnterpriseAuthState,
+  detectClientEnv,
+  generateRecoveryCodes,
+  generateTotpSecret,
+} from '@/lib/authV7';
+import {
+  CloudProviderId,
+  CloudStorageConfig,
+  DEFAULT_CLOUD_CONFIG,
+} from '@/lib/cloudStorage';
+import { AI_ENGINES_V7, runEnterpriseAiEngine } from '@/lib/aiEnginesV7';
+import AuthSecurityModals from '@/components/v7/AuthSecurityModals';
+import CloudUploadPanel from '@/components/v7/CloudUploadPanel';
+import CreatorStudioPro from '@/components/v7/CreatorStudioPro';
+import AdminSecurityCenter, { RestorePointRecord } from '@/components/v7/AdminSecurityCenter';
+import GlobalSearchModal from '@/components/v7/GlobalSearchModal';
 
 export type NavTab =
   | 'feed'
@@ -50,6 +67,8 @@ export interface VaultFile {
   deletedAt?: number;
   folder?: string;
   notes?: string;
+  tags?: string[];
+  provider?: CloudProviderId;
   downloadCount: number;
 }
 
@@ -61,6 +80,12 @@ export interface DownloadRecord {
   timestamp: number;
   timeLabel: string;
   action: 'download' | 'share' | 'copy';
+  country?: string;
+  city?: string;
+  device?: string;
+  os?: string;
+  browser?: string;
+  bytesTransferred?: number;
 }
 
 export interface ThreadedComment {
@@ -106,6 +131,9 @@ export interface BroadcastPost {
   };
   mediaUrl?: string;
   mediaType?: 'image' | 'video' | 'audio';
+  isVipOnly?: boolean;
+  scheduledAt?: string;
+  galleryUrls?: string[];
   comments: ThreadedComment[];
 }
 
@@ -118,6 +146,8 @@ export interface UserProfile {
   website: string;
   avatarUrl: string;
   coverUrl: string;
+  followersCount?: number;
+  followingCount?: number;
   socials: {
     telegram: string;
     youtube: string;
@@ -281,6 +311,73 @@ export default function AuraVIPSecretLoungeV6() {
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(DEFAULT_AUDIT_LOGS);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  // V7.0 Enterprise State (Non-destructive additions)
+  const [authState, setAuthState] = useState<EnterpriseAuthState>(() => ({
+    isAuthenticated: true,
+    currentUser: {
+      id: 'usr-founder-01',
+      email: 'founder@auravip.app',
+      username: '@aurafounder',
+      displayName: 'Aura VIP Founder',
+      role: 'Founder',
+      passwordHash: '',
+      salt: '',
+      twoFactorEnabled: false,
+      totpSecret: 'JBSWY3DPEHPK3PXP',
+      recoveryCodes: ['AURA-7V9X-K2M4', 'AURA-8B3P-Q9W1', 'AURA-4Z6N-R8T5', 'AURA-1L5C-H7J2'],
+      createdAt: new Date().toLocaleDateString(),
+      status: 'active',
+    },
+    accessToken: '',
+    refreshToken: '',
+    tokenExpiresAt: 0,
+    loginNotificationsEnabled: true,
+    sessions: [
+      {
+        id: 'sess-initial',
+        deviceName: 'Current Browser',
+        browser: 'Chrome',
+        os: 'Web',
+        ip: 'Local-Encrypted',
+        location: 'Primary Workspace',
+        trusted: true,
+        current: true,
+        lastActive: new Date().toLocaleTimeString(),
+        createdAt: new Date().toLocaleString(),
+      },
+    ],
+    loginHistory: [],
+    usersDirectory: [
+      {
+        id: 'usr-founder-01',
+        email: 'founder@auravip.app',
+        username: '@aurafounder',
+        displayName: 'Aura VIP Founder',
+        role: 'Founder',
+        passwordHash: '',
+        salt: '',
+        twoFactorEnabled: false,
+        totpSecret: 'JBSWY3DPEHPK3PXP',
+        recoveryCodes: ['AURA-7V9X-K2M4', 'AURA-8B3P-Q9W1'],
+        createdAt: new Date().toLocaleDateString(),
+        status: 'active',
+      },
+    ],
+  }));
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
+  const [cloudConfig, setCloudConfig] = useState<CloudStorageConfig>(DEFAULT_CLOUD_CONFIG);
+  const [selectedVaultIds, setSelectedVaultIds] = useState<string[]>([]);
+  const [vaultSortBy, setVaultSortBy] = useState<'newest' | 'oldest' | 'name' | 'size' | 'downloads'>('newest');
+  const [vaultTagFilter, setVaultTagFilter] = useState<string>('all');
+  const [newFolderInput, setNewFolderInput] = useState('');
+  const [shareSecurityMap, setShareSecurityMap] = useState<Record<string, { password?: string; expiresAt?: string }>>({});
+  const [analyticsTimeframe, setAnalyticsTimeframe] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('weekly');
+  const [aiCategoryFilter, setAiCategoryFilter] = useState<string>('All');
+  const [newPostVipOnly, setNewPostVipOnly] = useState(false);
+  const [newPostScheduledAt, setNewPostScheduledAt] = useState('');
+  const [restorePoints, setRestorePoints] = useState<RestorePointRecord[]>([]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
@@ -321,6 +418,11 @@ export default function AuraVIPSecretLoungeV6() {
       type,
     };
     setNotifications((prev) => [item, ...prev.slice(0, 29)]);
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification(title, { body: message, icon: '/icon-192.svg' });
+      } catch {}
+    }
   };
 
   useEffect(() => {
@@ -386,6 +488,35 @@ export default function AuraVIPSecretLoungeV6() {
           setDownloadHistory(rawHistory);
         }
 
+        const idbAuth = await idbGet<EnterpriseAuthState>('auth_v7_state');
+        const lsAuth = localStorage.getItem('aura_v7_auth');
+        const rawAuth = idbAuth || (lsAuth ? JSON.parse(lsAuth) : null);
+        if (rawAuth && rawAuth.currentUser && active) {
+          setAuthState(rawAuth);
+        } else if (active) {
+          const env = detectClientEnv();
+          setAuthState((prev) => ({
+            ...prev,
+            currentUser: {
+              ...prev.currentUser,
+              totpSecret: prev.currentUser.totpSecret || generateTotpSecret(),
+              recoveryCodes: prev.currentUser.recoveryCodes?.length ? prev.currentUser.recoveryCodes : generateRecoveryCodes(8),
+            },
+            sessions: prev.sessions.map((s, i) =>
+              i === 0 ? { ...s, deviceName: env.deviceName, browser: env.browser, os: env.os, location: env.city + ', ' + env.country } : s
+            ),
+          }));
+        }
+
+        const idbCloud = await idbGet<CloudStorageConfig>('cloud_v7_config');
+        if (idbCloud && active) setCloudConfig({ ...DEFAULT_CLOUD_CONFIG, ...idbCloud });
+
+        const idbShareSec = await idbGet<Record<string, { password?: string; expiresAt?: string }>>('share_sec_v7');
+        if (idbShareSec && active) setShareSecurityMap(idbShareSec);
+
+        const idbRestore = await idbGet<RestorePointRecord[]>('restore_points_meta_v7');
+        if (Array.isArray(idbRestore) && active) setRestorePoints(idbRestore);
+
         const lsLogs = localStorage.getItem('aura_v6_logs');
         if (lsLogs && active) {
           const parsedLogs = JSON.parse(lsLogs);
@@ -402,6 +533,122 @@ export default function AuraVIPSecretLoungeV6() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    idbSet('auth_v7_state', authState).catch(() => {});
+    try { localStorage.setItem('aura_v7_auth', JSON.stringify(authState)); } catch {}
+  }, [authState]);
+
+  useEffect(() => {
+    idbSet('cloud_v7_config', cloudConfig).catch(() => {});
+  }, [cloudConfig]);
+
+  useEffect(() => {
+    idbSet('share_sec_v7', shareSecurityMap).catch(() => {});
+  }, [shareSecurityMap]);
+
+  const createRestoreSnapshot = async (label: string) => {
+    const id = `rp-${Date.now()}`;
+    const snapshot = {
+      profile,
+      vault: vaultFiles.map((f) => ({ ...f, url: f.url.startsWith('blob:') ? f.remoteUrl || '' : f.url })),
+      posts,
+      downloadHistory,
+      auditLogs,
+    };
+    await idbSet(`restore_payload_${id}`, snapshot);
+    const meta: RestorePointRecord = {
+      id,
+      label,
+      createdAt: new Date().toLocaleString(),
+      fileCount: vaultFiles.length,
+      postCount: posts.length,
+      version: 'v7.0',
+    };
+    const nextMeta = [meta, ...restorePoints.slice(0, 14)];
+    setRestorePoints(nextMeta);
+    await idbSet('restore_points_meta_v7', nextMeta);
+    addAuditLog(`Created DB Restore Point: ${label}`, 'system', 'SUCCESS');
+    showToast('Database Restore Point created!');
+  };
+
+  const restoreFromSnapshot = async (id: string) => {
+    const snap = await idbGet<{
+      profile?: UserProfile;
+      vault?: VaultFile[];
+      posts?: BroadcastPost[];
+      downloadHistory?: DownloadRecord[];
+      auditLogs?: AuditLog[];
+    }>(`restore_payload_${id}`);
+    if (!snap) {
+      showToast('Snapshot payload not found.');
+      return;
+    }
+    if (snap.profile) setProfile(snap.profile);
+    if (Array.isArray(snap.vault)) {
+      const hydrated = await Promise.all(
+        snap.vault.map(async (f) => {
+          const b = await idbGet<Blob>(`vault_blob_${f.id}`);
+          return b instanceof Blob ? { ...f, url: URL.createObjectURL(b) } : f;
+        })
+      );
+      setVaultFiles(hydrated);
+    }
+    if (Array.isArray(snap.posts)) setPosts(snap.posts);
+    if (Array.isArray(snap.downloadHistory)) setDownloadHistory(snap.downloadHistory);
+    saveAllToStorage(snap.profile, snap.vault, snap.posts, snap.downloadHistory);
+    addAuditLog(`Restored workspace from snapshot ${id}`, 'system', 'WARNING');
+    showToast('Workspace restored from backup point!');
+  };
+
+  const handleBulkDelete = () => {
+    if (!selectedVaultIds.length) return;
+    const updated = vaultFiles.map((f) =>
+      selectedVaultIds.includes(f.id) ? { ...f, isDeleted: true, deletedAt: Date.now() } : f
+    );
+    setVaultFiles(updated);
+    saveAllToStorage(undefined, updated);
+    addAuditLog(`Bulk moved ${selectedVaultIds.length} files to Trash`, 'delete', 'WARNING');
+    showToast(`Moved ${selectedVaultIds.length} files to Trash`);
+    setSelectedVaultIds([]);
+  };
+
+  const handleBulkMove = () => {
+    if (!selectedVaultIds.length) return;
+    const targetFolder = prompt('Enter destination folder (supports nested like VIP/2026):', 'VIP/Archive');
+    if (!targetFolder || !targetFolder.trim()) return;
+    const updated = vaultFiles.map((f) =>
+      selectedVaultIds.includes(f.id) ? { ...f, folder: targetFolder.trim() } : f
+    );
+    setVaultFiles(updated);
+    saveAllToStorage(undefined, updated);
+    addAuditLog(`Bulk moved ${selectedVaultIds.length} files to ${targetFolder.trim()}`, 'edit', 'SUCCESS');
+    showToast(`Moved ${selectedVaultIds.length} files to ${targetFolder.trim()}`);
+    setSelectedVaultIds([]);
+  };
+
+  const handleBulkDownload = async () => {
+    if (!selectedVaultIds.length) return;
+    const targets = vaultFiles.filter((f) => selectedVaultIds.includes(f.id));
+    for (const file of targets) {
+      await handleDirectDownload(file);
+    }
+    setSelectedVaultIds([]);
+  };
+
+  const runAiEngineV7 = () => {
+    if (!aiInputPrompt.trim()) {
+      showToast('Enter a prompt first.');
+      return;
+    }
+    setIsAiLoading(true);
+    setTimeout(() => {
+      const out = runEnterpriseAiEngine(aiEngine, aiInputPrompt);
+      setAiOutputResult(out);
+      setIsAiLoading(false);
+      addAuditLog(`Executed AI Engine (${aiEngine})`, 'ai', 'SUCCESS');
+    }, 180);
+  };
 
   const saveAllToStorage = (
     updatedProfile?: UserProfile,
@@ -745,6 +992,7 @@ export default function AuraVIPSecretLoungeV6() {
   };
 
   const recordDownloadEvent = (file: VaultFile, action: DownloadRecord['action']) => {
+    const env = detectClientEnv();
     const rec: DownloadRecord = {
       id: `dl-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       fileId: file.id,
@@ -753,7 +1001,20 @@ export default function AuraVIPSecretLoungeV6() {
       timestamp: Date.now(),
       timeLabel: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       action,
+      country: env.country,
+      city: env.city,
+      device: env.deviceName,
+      os: env.os,
+      browser: env.browser,
+      bytesTransferred: action === 'download' ? file.sizeBytes : 0,
     };
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      fetch('/api/v7/analytics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: action, fileName: file.name, env }),
+      }).catch(() => {});
+    }
     const nextHistory = [rec, ...downloadHistory.slice(0, 99)];
     setDownloadHistory(nextHistory);
     return nextHistory;
@@ -906,7 +1167,7 @@ export default function AuraVIPSecretLoungeV6() {
   }, [vaultFiles, posts, downloadHistory]);
 
   const displayedVaultFiles = useMemo(() => {
-    return vaultFiles.filter((f) => {
+    const filtered = vaultFiles.filter((f) => {
       if (searchQuery.trim() && !f.name.toLowerCase().includes(searchQuery.toLowerCase())) {
         return false;
       }
@@ -915,12 +1176,24 @@ export default function AuraVIPSecretLoungeV6() {
       if (selectedFolder !== 'all' && (f.folder || 'Direct Uploads') !== selectedFolder) {
         return false;
       }
+      if (vaultTagFilter !== 'all') {
+        const tagQ = vaultTagFilter.toLowerCase().replace(/^#/, '');
+        const hasTag = (f.tags || []).some((t) => t.toLowerCase().includes(tagQ)) || f.category.toLowerCase().includes(tagQ);
+        if (!hasTag) return false;
+      }
       if (vaultCategory === 'all') return true;
       if (vaultCategory === 'favorites') return f.isStarred;
       if (vaultCategory === 'recent') return Date.now() - f.timestamp < 1000 * 60 * 60 * 48;
       return f.category === vaultCategory;
     });
-  }, [vaultFiles, vaultCategory, selectedFolder, searchQuery]);
+    return [...filtered].sort((a, b) => {
+      if (vaultSortBy === 'oldest') return a.timestamp - b.timestamp;
+      if (vaultSortBy === 'name') return a.name.localeCompare(b.name);
+      if (vaultSortBy === 'size') return b.sizeBytes - a.sizeBytes;
+      if (vaultSortBy === 'downloads') return b.downloadCount - a.downloadCount;
+      return b.timestamp - a.timestamp;
+    });
+  }, [vaultFiles, vaultCategory, selectedFolder, searchQuery, vaultTagFilter, vaultSortBy]);
 
   const handlePostMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -995,6 +1268,8 @@ export default function AuraVIPSecretLoungeV6() {
       mediaUrl: newPostMediaUrl.trim() || undefined,
       mediaType:
         newPostMediaType || (newPostMediaUrl.includes('.mp4') ? 'video' : 'image'),
+      isVipOnly: newPostVipOnly,
+      scheduledAt: newPostScheduledAt || undefined,
       comments: [],
     };
 
@@ -1006,6 +1281,8 @@ export default function AuraVIPSecretLoungeV6() {
     setNewPostContent('');
     setNewPostTags('');
     setNewPostMediaUrl('');
+    setNewPostVipOnly(false);
+    setNewPostScheduledAt('');
     setIsPollCreatorOpen(false);
     setPollQuestion('');
     setPollOption1('');
@@ -1521,7 +1798,7 @@ export default function AuraVIPSecretLoungeV6() {
                 Aura VIP
               </span>
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-cyan-950/80 text-cyan-400 border border-cyan-800/50">
-                v6.0
+                v7.0
               </span>
             </div>
             <p className="text-[10px] text-slate-400 font-medium truncate">
@@ -1551,6 +1828,23 @@ export default function AuraVIPSecretLoungeV6() {
         </div>
 
         <div className="flex items-center space-x-2 flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsGlobalSearchOpen(true)}
+            title="Global Search"
+            className="p-2 rounded-xl bg-[#0a1122] border border-cyan-900/40 text-slate-300 hover:text-cyan-400 transition text-xs"
+          >
+            🔎
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsAuthModalOpen(true)}
+            title="Enterprise Auth & 2FA"
+            className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#0a1122] border border-cyan-900/40 text-xs font-bold text-cyan-300 hover:border-cyan-400 transition"
+          >
+            <span>{authState.isAuthenticated ? '🛡️' : '🔒'}</span>
+            <span>{authState.currentUser.role}</span>
+          </button>
           <button
             type="button"
             onClick={() => setIsNotifOpen(!isNotifOpen)}
@@ -1631,16 +1925,30 @@ export default function AuraVIPSecretLoungeV6() {
         <div className="fixed top-16 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] bg-[#0a1122]/95 backdrop-blur-2xl border border-cyan-900/60 rounded-2xl shadow-2xl p-4">
           <div className="flex items-center justify-between pb-3 border-b border-cyan-900/40">
             <h3 className="text-sm font-bold text-cyan-300">🔔 Activity Alerts</h3>
-            <button
-              type="button"
-              onClick={() => {
-                setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-                showToast('Notifications cleared');
-              }}
-              className="text-[10px] text-slate-400 hover:text-cyan-400"
-            >
-              Mark all read
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (typeof window !== 'undefined' && 'Notification' in window) {
+                    const perm = await Notification.requestPermission();
+                    showToast(perm === 'granted' ? 'Push notifications enabled!' : 'Push permission: ' + perm);
+                  }
+                }}
+                className="text-[10px] text-cyan-400 hover:underline"
+              >
+                Enable Push
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+                  showToast('Notifications cleared');
+                }}
+                className="text-[10px] text-slate-400 hover:text-cyan-400"
+              >
+                Mark all read
+              </button>
+            </div>
           </div>
           <div className="mt-3 space-y-2 max-h-72 overflow-y-auto">
             {notifications.length === 0 ? (
@@ -1780,13 +2088,31 @@ export default function AuraVIPSecretLoungeV6() {
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setIsPollCreatorOpen(!isPollCreatorOpen)}
-                    className="px-3 py-1.5 rounded-xl bg-[#030712] border border-cyan-900/40 text-xs text-slate-300 hover:border-cyan-400"
-                  >
-                    📊 {isPollCreatorOpen ? 'Hide Poll' : 'Add Poll / Quiz'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsPollCreatorOpen(!isPollCreatorOpen)}
+                      className="px-3 py-1.5 rounded-xl bg-[#030712] border border-cyan-900/40 text-xs text-slate-300 hover:border-cyan-400"
+                    >
+                      📊 {isPollCreatorOpen ? 'Hide Poll' : 'Add Poll / Quiz'}
+                    </button>
+                    <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#030712] border border-cyan-900/40 text-xs text-amber-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newPostVipOnly}
+                        onChange={(e) => setNewPostVipOnly(e.target.checked)}
+                        className="accent-amber-400"
+                      />
+                      <span>VIP Only</span>
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={newPostScheduledAt}
+                      onChange={(e) => setNewPostScheduledAt(e.target.value)}
+                      title="Schedule Post (optional)"
+                      className="bg-[#030712] border border-cyan-900/40 rounded-xl px-2 py-1 text-[11px] text-slate-300"
+                    />
+                  </div>
                   <div className="flex items-center space-x-2">
                     <button
                       type="button"
@@ -2199,6 +2525,21 @@ export default function AuraVIPSecretLoungeV6() {
                 </div>
               </div>
 
+              {/* V7 Multi-Cloud Chunked Upload Engine (2GB-10GB+) */}
+              <CloudUploadPanel
+                cloudConfig={cloudConfig}
+                setCloudConfig={setCloudConfig}
+                currentFolder={selectedFolder}
+                onFileCompleted={(newFile) => {
+                  const updated = [newFile as VaultFile, ...vaultFiles];
+                  setVaultFiles(updated);
+                  saveAllToStorage(undefined, updated);
+                  pushNotification('Upload Complete', `${newFile.name} vaulted via ${newFile.provider || 'local'}`, 'upload');
+                }}
+                onToast={showToast}
+                onAudit={addAuditLog}
+              />
+
               {/* Direct Quick Upload Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2 text-[11px] font-semibold">
                 <button
@@ -2297,6 +2638,73 @@ export default function AuraVIPSecretLoungeV6() {
               </select>
             </div>
 
+            {/* V7 File Manager Bulk, Sort, Nested Folder & Tag Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0a1122]/80 border border-cyan-900/40 rounded-xl p-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedVaultIds.length === displayedVaultFiles.length) {
+                      setSelectedVaultIds([]);
+                    } else {
+                      setSelectedVaultIds(displayedVaultFiles.map((f) => f.id));
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-[#030712] border border-cyan-900/40 text-cyan-300 font-bold"
+                >
+                  {selectedVaultIds.length > 0 && selectedVaultIds.length === displayedVaultFiles.length
+                    ? 'Deselect All'
+                    : `Select All (${displayedVaultFiles.length})`}
+                </button>
+                {selectedVaultIds.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleBulkDownload}
+                      className="px-2.5 py-1 rounded-lg bg-cyan-500 text-black font-bold"
+                    >
+                      Download ({selectedVaultIds.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleBulkMove}
+                      className="px-2.5 py-1 rounded-lg bg-[#030712] border border-cyan-500/40 text-cyan-300 font-bold"
+                    >
+                      Bulk Move
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleBulkDelete}
+                      className="px-2.5 py-1 rounded-lg bg-rose-950/70 border border-rose-500/40 text-rose-300 font-bold"
+                    >
+                      Bulk Delete
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={vaultSortBy}
+                  onChange={(e) => setVaultSortBy(e.target.value as typeof vaultSortBy)}
+                  className="bg-[#030712] border border-cyan-900/40 rounded-lg px-2.5 py-1 text-slate-200"
+                >
+                  <option value="newest">Sort: Newest</option>
+                  <option value="oldest">Sort: Oldest</option>
+                  <option value="name">Sort: Name A-Z</option>
+                  <option value="size">Sort: Largest</option>
+                  <option value="downloads">Sort: Most Downloaded</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="Filter tag..."
+                  value={vaultTagFilter === 'all' ? '' : vaultTagFilter}
+                  onChange={(e) => setVaultTagFilter(e.target.value.trim() || 'all')}
+                  className="w-28 bg-[#030712] border border-cyan-900/40 rounded-lg px-2 py-1 text-slate-200"
+                />
+              </div>
+            </div>
+
             {/* Vault Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {displayedVaultFiles.length === 0 ? (
@@ -2314,6 +2722,23 @@ export default function AuraVIPSecretLoungeV6() {
                     key={file.id}
                     className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-4 shadow-xl space-y-3"
                   >
+                    <div className="flex items-center justify-between text-[10px] text-slate-400">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selectedVaultIds.includes(file.id)}
+                          onChange={(e) => {
+                            if (e.target.checked) setSelectedVaultIds([...selectedVaultIds, file.id]);
+                            else setSelectedVaultIds(selectedVaultIds.filter((id) => id !== file.id));
+                          }}
+                          className="accent-cyan-400"
+                        />
+                        <span>Select</span>
+                      </label>
+                      <span className="font-mono text-cyan-400/80">
+                        {file.provider || 'local'} {file.tags?.length ? `• #${file.tags.join(' #')}` : ''}
+                      </span>
+                    </div>
                     <div className="flex items-start justify-between gap-2">
                       <button
                         type="button"
@@ -2612,23 +3037,48 @@ export default function AuraVIPSecretLoungeV6() {
                 ))}
               </div>
             </div>
+            <CreatorStudioPro
+              onSaveToVault={(newFile) => {
+                const updated = [newFile as VaultFile, ...vaultFiles];
+                setVaultFiles(updated);
+                saveAllToStorage(undefined, updated);
+              }}
+              onToast={showToast}
+              onAudit={addAuditLog}
+            />
           </div>
         )}
 
-        {/* TAB 4: 16 AI ENGINES */}
+        {/* TAB 4: 23 AI ENGINES (V7.0) */}
         {activeTab === 'ai_studio' && (
           <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-6 shadow-xl space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-cyan-900/30">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-cyan-900/30">
               <div>
                 <h2 className="text-base font-bold text-cyan-300 uppercase tracking-wider">
-                  16 AI Creative Engines
+                  AI Production Studio ({AI_ENGINES_V7.length} Engines)
                 </h2>
-                <p className="text-xs text-slate-400">Select an engine and enter your prompt</p>
+                <p className="text-xs text-slate-400">Chat, Prompts, Code, Web, SEO, OCR, Vision, Reasoning & Formatters</p>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                {['All', 'Core', 'Media', 'Code & Web', 'Writing', 'Utilities'].map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setAiCategoryFilter(cat)}
+                    className={`px-2.5 py-1 rounded-lg font-bold ${
+                      aiCategoryFilter === cat
+                        ? 'bg-cyan-500 text-black'
+                        : 'bg-[#030712] border border-cyan-900/40 text-slate-300'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
               </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-              {aiEnginesList.map((eng) => (
+              {AI_ENGINES_V7.filter((e) => aiCategoryFilter === 'All' || e.category === aiCategoryFilter).map((eng) => (
                 <button
                   type="button"
                   key={eng.id}
@@ -2639,14 +3089,15 @@ export default function AuraVIPSecretLoungeV6() {
                       : 'bg-[#030712] border-cyan-900/40 text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  {eng.label}
+                  <div>{eng.label}</div>
+                  <div className="text-[10px] text-slate-500">{eng.category}</div>
                 </button>
               ))}
             </div>
 
             <textarea
               rows={3}
-              placeholder="Enter prompt for selected AI engine..."
+              placeholder={AI_ENGINES_V7.find((e) => e.id === aiEngine)?.placeholder || 'Enter prompt for selected AI engine...'}
               value={aiInputPrompt}
               onChange={(e) => setAiInputPrompt(e.target.value)}
               className="w-full bg-[#030712] border border-cyan-900/40 rounded-xl p-3 text-xs text-slate-100"
@@ -2655,7 +3106,7 @@ export default function AuraVIPSecretLoungeV6() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={runAiEngine}
+                onClick={runAiEngineV7}
                 disabled={isAiLoading}
                 className="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-black font-extrabold text-xs"
               >
@@ -2739,7 +3190,36 @@ export default function AuraVIPSecretLoungeV6() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDirectDownload(f)}
+                          onClick={() => {
+                            const pw = prompt('Optional link password (leave blank to remove):', shareSecurityMap[f.id]?.password || '');
+                            const exp = prompt('Optional expiration date (YYYY-MM-DD, blank for none):', shareSecurityMap[f.id]?.expiresAt || '');
+                            setShareSecurityMap({
+                              ...shareSecurityMap,
+                              [f.id]: { password: pw || undefined, expiresAt: exp || undefined },
+                            });
+                            showToast('Secure link policy updated!');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-[#0a1122] border border-amber-500/40 text-amber-300"
+                        >
+                          {shareSecurityMap[f.id]?.password || shareSecurityMap[f.id]?.expiresAt ? '🔒 Protected' : 'Set Expiry/PW'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const sec = shareSecurityMap[f.id];
+                            if (sec?.expiresAt && new Date(sec.expiresAt).getTime() < Date.now()) {
+                              showToast('This protected link has expired.');
+                              return;
+                            }
+                            if (sec?.password) {
+                              const entered = prompt('Enter password to unlock download:');
+                              if (entered !== sec.password) {
+                                showToast('Incorrect link password.');
+                                return;
+                              }
+                            }
+                            handleDirectDownload(f);
+                          }}
                           className="px-3 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black font-bold"
                         >
                           Download
@@ -2749,6 +3229,39 @@ export default function AuraVIPSecretLoungeV6() {
                   ))}
                 </div>
               )}
+            </div>
+
+            {/* Download Telemetry: Bandwidth, Countries, Cities, Devices, OS, Browsers */}
+            <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-5 shadow-xl space-y-3">
+              <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">
+                Download Telemetry (Bandwidth, Geo, Device, OS & Browser)
+              </h3>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-[#030712] border border-cyan-900/30">
+                  <div className="text-[10px] text-slate-400">BANDWIDTH SERVED</div>
+                  <div className="font-bold text-cyan-300 mt-1">
+                    {formatBytes(downloadHistory.reduce((s, d) => s + (d.bytesTransferred || 0), 0))}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#030712] border border-cyan-900/30">
+                  <div className="text-[10px] text-slate-400">TOP REGION / CITY</div>
+                  <div className="font-bold text-slate-100 mt-1">
+                    {downloadHistory[0]?.city ? `${downloadHistory[0].city}, ${downloadHistory[0].country}` : detectClientEnv().city}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#030712] border border-cyan-900/30">
+                  <div className="text-[10px] text-slate-400">DEVICE & OS</div>
+                  <div className="font-bold text-emerald-400 mt-1">
+                    {downloadHistory[0]?.os || detectClientEnv().os} • {downloadHistory[0]?.device || detectClientEnv().deviceName}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#030712] border border-cyan-900/30">
+                  <div className="text-[10px] text-slate-400">ACTIVE BROWSER</div>
+                  <div className="font-bold text-blue-300 mt-1">
+                    {downloadHistory[0]?.browser || detectClientEnv().browser}
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Download History */}
@@ -2817,9 +3330,72 @@ export default function AuraVIPSecretLoungeV6() {
             </div>
 
             <div className="bg-[#0a1122]/90 border border-cyan-900/40 rounded-2xl p-6 shadow-xl space-y-4">
-              <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">
-                7-Day Real Activity (Uploads, Posts & Downloads)
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-cyan-300 uppercase tracking-wider">
+                  Real Activity ({analyticsTimeframe.toUpperCase()}) — Uploads, Posts & Downloads
+                </h3>
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  {(['daily', 'weekly', 'monthly', 'yearly'] as const).map((tf) => (
+                    <button
+                      key={tf}
+                      type="button"
+                      onClick={() => setAnalyticsTimeframe(tf)}
+                      className={`px-2.5 py-1 rounded-lg capitalize font-bold ${
+                        analyticsTimeframe === tf ? 'bg-cyan-500 text-black' : 'bg-[#030712] border border-cyan-900/40 text-slate-300'
+                      }`}
+                    >
+                      {tf}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const rows = [
+                        ['Metric', 'Value'],
+                        ['ActiveFiles', String(activeVaultFiles.length)],
+                        ['TotalDownloads', String(totalDownloadsCount)],
+                        ['Broadcasts', String(posts.length)],
+                        ['BroadcastViews', String(totalPostViews)],
+                        ['StorageBytes', String(totalVaultBytes)],
+                        ['BandwidthBytes', String(downloadHistory.reduce((s, d) => s + (d.bytesTransferred || 0), 0))],
+                      ];
+                      const csv = rows.map((r) => r.join(',')).join('\n');
+                      const blob = new Blob([csv], { type: 'text/csv' });
+                      const a = document.createElement('a');
+                      a.href = URL.createObjectURL(blob);
+                      a.download = `aura-analytics-${Date.now()}.csv`;
+                      a.click();
+                      showToast('Analytics CSV exported!');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[#030712] border border-cyan-500/40 text-cyan-300 font-bold"
+                  >
+                    Export CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const payload = {
+                        timeframe: analyticsTimeframe,
+                        activeFiles: activeVaultFiles.length,
+                        totalDownloads: totalDownloadsCount,
+                        broadcasts: posts.length,
+                        views: totalPostViews,
+                        storageBytes: totalVaultBytes,
+                        recentDownloads: downloadHistory.slice(0, 50),
+                      };
+                      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                      const a = document.createElement('a');
+                      a.href = URL.createObjectURL(blob);
+                      a.download = `aura-analytics-${Date.now()}.json`;
+                      a.click();
+                      showToast('Analytics JSON exported!');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[#030712] border border-cyan-500/40 text-cyan-300 font-bold"
+                  >
+                    Export JSON
+                  </button>
+                </div>
+              </div>
               <div className="h-44 w-full flex items-end justify-between gap-2 pt-6 px-2">
                 {weeklyActivityBars.map((bar, idx) => (
                   <div
@@ -2917,6 +3493,27 @@ export default function AuraVIPSecretLoungeV6() {
                 ))}
               </div>
             </div>
+            <AuthSecurityModals
+              authState={authState}
+              setAuthState={setAuthState}
+              isLoginModalOpen={isAuthModalOpen}
+              onCloseLoginModal={() => setIsAuthModalOpen(false)}
+              onToast={showToast}
+              onAudit={addAuditLog}
+              mode="security_panel"
+            />
+            <AdminSecurityCenter
+              authState={authState}
+              setAuthState={setAuthState}
+              vaultFiles={vaultFiles}
+              postsCount={posts.length}
+              auditLogsCount={auditLogs.length}
+              onCreateSnapshot={createRestoreSnapshot}
+              onRestoreSnapshot={restoreFromSnapshot}
+              restorePoints={restorePoints}
+              onToast={showToast}
+              onAudit={addAuditLog}
+            />
           </div>
         )}
 
@@ -3073,11 +3670,16 @@ export default function AuraVIPSecretLoungeV6() {
                       alt={profile.displayName}
                       className="w-24 h-24 rounded-full object-cover aspect-square border-4 border-[#030712] ring-2 ring-cyan-400 shadow-xl bg-[#030712]"
                     />
-                    <span
-                      className={`absolute bottom-1 right-1 w-4 h-4 rounded-full border-2 border-[#030712] ${
-                        isOnline ? 'bg-emerald-400' : 'bg-slate-500'
-                      }`}
-                    />
+                    <span className="absolute bottom-1 right-1 flex h-4 w-4">
+                      {isOnline && (
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                      )}
+                      <span
+                        className={`relative inline-flex rounded-full h-4 w-4 border-2 border-[#030712] ${
+                          isOnline ? 'bg-emerald-400' : 'bg-slate-500'
+                        }`}
+                      />
+                    </span>
                     <button
                       type="button"
                       onClick={() => avatarInputRef.current?.click()}
@@ -3103,6 +3705,64 @@ export default function AuraVIPSecretLoungeV6() {
 
                 <p className="text-xs text-slate-300 leading-relaxed px-3">{profile.bio}</p>
 
+                {/* V7 Profile Completion, Achievements & Creator Stats */}
+                <div className="px-3 space-y-3">
+                  {(() => {
+                    const checks = [
+                      Boolean(profile.displayName.trim()),
+                      Boolean(profile.bio.trim()),
+                      !profile.avatarUrl.startsWith('data:image/svg+xml'),
+                      !profile.coverUrl.startsWith('data:image/svg+xml'),
+                      Object.values(profile.socials).some((s) => s.startsWith('http')),
+                      authState.currentUser.twoFactorEnabled,
+                    ];
+                    const completion = Math.round((checks.filter(Boolean).length / checks.length) * 100);
+                    return (
+                      <div className="p-3 rounded-xl bg-[#030712] border border-cyan-900/40 space-y-1.5 text-xs">
+                        <div className="flex justify-between">
+                          <span className="font-bold text-cyan-300">Profile & Security Completion</span>
+                          <span className="font-mono text-cyan-400">{completion}%</span>
+                        </div>
+                        <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                          <div className="h-full bg-gradient-to-r from-cyan-400 to-blue-500" style={{ width: `${completion}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div className="p-2.5 rounded-xl bg-[#030712] border border-cyan-900/30">
+                      <div className="text-[10px] text-slate-400">VAULT ASSETS</div>
+                      <div className="font-black text-cyan-300">{activeVaultFiles.length}</div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#030712] border border-cyan-900/30">
+                      <div className="text-[10px] text-slate-400">BROADCASTS</div>
+                      <div className="font-black text-slate-100">{posts.length}</div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#030712] border border-cyan-900/30">
+                      <div className="text-[10px] text-slate-400">FOLLOWERS</div>
+                      <div className="font-black text-emerald-400">{profile.followersCount ?? 1}</div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#030712] border border-cyan-900/30">
+                      <div className="text-[10px] text-slate-400">FOLLOWING</div>
+                      <div className="font-black text-blue-300">{profile.followingCount ?? 0}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                    <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 font-bold">👑 Founder Crown</span>
+                    {activeVaultFiles.length > 0 && (
+                      <span className="px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 font-bold">☁️ Cloud Pioneer</span>
+                    )}
+                    {posts.length > 0 && (
+                      <span className="px-2.5 py-1 rounded-full bg-blue-500/15 border border-blue-400/40 text-blue-300 font-bold">📡 Voice Broadcaster</span>
+                    )}
+                    {authState.currentUser.twoFactorEnabled && (
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 font-bold">🛡️ 2FA Guardian</span>
+                    )}
+                  </div>
+                </div>
+
                 <div className="pt-4 border-t border-cyan-900/30 px-3">
                   <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
                     Connected Networks
@@ -3127,6 +3787,33 @@ export default function AuraVIPSecretLoungeV6() {
           </div>
         )}
       </main>
+
+      {/* V7 Global Search & Auth Modals */}
+      <GlobalSearchModal
+        isOpen={isGlobalSearchOpen}
+        onClose={() => setIsGlobalSearchOpen(false)}
+        files={vaultFiles}
+        posts={posts}
+        users={authState.usersDirectory}
+        downloads={downloadHistory}
+        onSelectFile={(fileId) => {
+          const found = vaultFiles.find((f) => f.id === fileId);
+          setActiveTab('vault');
+          if (found) openPreviewModal(found);
+        }}
+        onSelectPostTab={() => setActiveTab('feed')}
+        onSelectDownloadsTab={() => setActiveTab('downloads')}
+        onSelectProfileTab={() => setActiveTab('profile')}
+      />
+      <AuthSecurityModals
+        authState={authState}
+        setAuthState={setAuthState}
+        isLoginModalOpen={isAuthModalOpen}
+        onCloseLoginModal={() => setIsAuthModalOpen(false)}
+        onToast={showToast}
+        onAudit={addAuditLog}
+        mode="modal_only"
+      />
 
       {/* FIXED BOTTOM NAVIGATION BAR (SINGLE NAVIGATION, ALWAYS AT BOTTOM) */}
       <nav
@@ -3288,7 +3975,7 @@ export default function AuraVIPSecretLoungeV6() {
                     <span className="text-xs text-slate-300">PDF Document Preview</span>
                     <div className="flex items-center gap-2">
                       <a
-                        href={previewItem.url}
+                        href={previewFile.url}
                         target="_blank"
                         rel="noreferrer"
                         className="px-3 py-1.5 rounded-lg bg-cyan-500 text-black font-bold text-xs"
@@ -3297,7 +3984,7 @@ export default function AuraVIPSecretLoungeV6() {
                       </a>
                       <button
                         type="button"
-                        onClick={() => handleDirectDownload(previewItem)}
+                        onClick={() => handleDirectDownload(previewFile)}
                         className="px-3 py-1.5 rounded-lg bg-[#030712] border border-cyan-500/40 text-cyan-300 font-bold text-xs"
                       >
                         Download PDF
