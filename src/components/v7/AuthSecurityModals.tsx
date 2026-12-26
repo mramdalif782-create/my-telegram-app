@@ -346,7 +346,8 @@ export default function AuthSecurityModals({
     onToast('All other devices logged out.');
   };
 
-  const handleSwitchRoleDemo = (role: EnterpriseRole) => {
+  const handleSwitchRoleDemo = (role: any) => {
+    if (!authState.isAuthenticated) { setAuthError("Owner login required."); return; }
     const updatedUser = { ...user, role };
     setAuthState({
       ...authState,

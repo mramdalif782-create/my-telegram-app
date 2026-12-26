@@ -1,3 +1,5 @@
+import { requireOwnerSession } from '@/lib/serverV7';
+import { NextResponse } from 'next/server';
 import { randomUUID } from "node:crypto";
 import { db } from "@/db";
 import { mediaAssets } from "@/db/schema";
@@ -10,6 +12,9 @@ export const dynamic = "force-dynamic";
 const KINDS: MediaKind[] = ["photo", "video", "audio", "document"];
 
 export async function GET() {
+  const __rbacGuard = await requireOwnerSession();
+  if (__rbacGuard instanceof NextResponse) return __rbacGuard;
+
   const rows = await db
     .select()
     .from(mediaAssets)
@@ -18,6 +23,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const __rbacGuard = await requireOwnerSession(request);
+  if (__rbacGuard instanceof NextResponse) return __rbacGuard;
+
   try {
     const payload = (await request.json()) as {
       chatId?: string;

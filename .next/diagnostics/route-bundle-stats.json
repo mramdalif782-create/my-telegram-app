@@ -1,9 +1,22 @@
 [
   {
-    "route": "/download/[slug]",
-    "firstLoadUncompressedJsBytes": 624984,
+    "route": "/",
+    "firstLoadUncompressedJsBytes": 650772,
     "firstLoadChunkPaths": [
-      ".next/static/chunks/1ua2kfq9s-me6.js",
+      ".next/static/chunks/14eo6l4b-vskg.js",
+      ".next/static/chunks/38uq2dp78s4y9.js",
+      ".next/static/chunks/310vm2bl3xxpt.js",
+      ".next/static/chunks/1wnov70f88xjy.js",
+      ".next/static/chunks/39_j1bdzreq0m.js",
+      ".next/static/chunks/0c1ad7rcpjghx.js",
+      ".next/static/chunks/turbopack-2u1d16houkiyo.js"
+    ]
+  },
+  {
+    "route": "/download/[slug]",
+    "firstLoadUncompressedJsBytes": 625179,
+    "firstLoadChunkPaths": [
+      ".next/static/chunks/14eo6l4b-vskg.js",
       ".next/static/chunks/3ey5qwkn2wg2h.js",
       ".next/static/chunks/2cp-ggy372b02.js",
       ".next/static/chunks/310vm2bl3xxpt.js",
@@ -14,23 +27,10 @@
     ]
   },
   {
-    "route": "/",
-    "firstLoadUncompressedJsBytes": 511911,
-    "firstLoadChunkPaths": [
-      ".next/static/chunks/1ua2kfq9s-me6.js",
-      ".next/static/chunks/249-dcqafljmb.js",
-      ".next/static/chunks/310vm2bl3xxpt.js",
-      ".next/static/chunks/1wnov70f88xjy.js",
-      ".next/static/chunks/39_j1bdzreq0m.js",
-      ".next/static/chunks/0c1ad7rcpjghx.js",
-      ".next/static/chunks/turbopack-2u1d16houkiyo.js"
-    ]
-  },
-  {
     "route": "/download",
-    "firstLoadUncompressedJsBytes": 467583,
+    "firstLoadUncompressedJsBytes": 467778,
     "firstLoadChunkPaths": [
-      ".next/static/chunks/1ua2kfq9s-me6.js",
+      ".next/static/chunks/14eo6l4b-vskg.js",
       ".next/static/chunks/3ey5qwkn2wg2h.js",
       ".next/static/chunks/310vm2bl3xxpt.js",
       ".next/static/chunks/1wnov70f88xjy.js",
@@ -41,9 +41,9 @@
   },
   {
     "route": "/_not-found",
-    "firstLoadUncompressedJsBytes": 457184,
+    "firstLoadUncompressedJsBytes": 457379,
     "firstLoadChunkPaths": [
-      ".next/static/chunks/1ua2kfq9s-me6.js",
+      ".next/static/chunks/14eo6l4b-vskg.js",
       ".next/static/chunks/310vm2bl3xxpt.js",
       ".next/static/chunks/1wnov70f88xjy.js",
       ".next/static/chunks/39_j1bdzreq0m.js",

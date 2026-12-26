@@ -1,3 +1,5 @@
+import { requireOwnerSession } from '@/lib/serverV7';
+import { NextResponse } from 'next/server';
 import { db } from "@/db";
 import { chats } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -15,6 +17,9 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const __rbacGuard = await requireOwnerSession(request);
+  if (__rbacGuard instanceof NextResponse) return __rbacGuard;
+
   try {
     const { id } = await params;
     const payload = (await request.json()) as Payload;

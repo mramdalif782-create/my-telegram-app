@@ -1,3 +1,5 @@
+import { requireOwnerSession } from '@/lib/serverV7';
+import { NextResponse } from 'next/server';
 import { randomUUID } from "node:crypto";
 import { db } from "@/db";
 import { chats, messages } from "@/db/schema";
@@ -22,6 +24,9 @@ type Payload = {
 };
 
 export async function POST(request: Request) {
+  const __rbacGuard = await requireOwnerSession(request);
+  if (__rbacGuard instanceof NextResponse) return __rbacGuard;
+
   try {
     const payload = (await request.json()) as Payload;
     if (!payload.chatId) {

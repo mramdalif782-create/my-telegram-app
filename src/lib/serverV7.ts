@@ -131,3 +131,59 @@ export function getConfiguredCloudProviders() {
     local_idb: true,
   };
 }
+
+
+export async function getSessionFromRequest(req?: Request) {
+  try {
+    let cookieHeader = req?.headers?.get('cookie') || '';
+    let authHeader = req?.headers?.get('authorization') || '';
+    if (!cookieHeader && !authHeader) {
+      try {
+        const { cookies, headers } = await import('next/headers');
+        const cStore = await cookies();
+        const hStore = await headers();
+        const sessionCookie = cStore.get('aura_v7_session')?.value;
+        if (sessionCookie) cookieHeader = 'aura_v7_session=' + sessionCookie;
+        authHeader = hStore.get('authorization') || '';
+      } catch {
+        // outside request context
+      }
+    }
+    let token = '';
+    if (authHeader.toLowerCase().startsWith('bearer ')) {
+      token = authHeader.slice(7).trim();
+    } else if (cookieHeader) {
+      const parts = cookieHeader.split(';');
+      for (const p of parts) {
+        const idx = p.indexOf('=');
+        if (idx > -1 && p.slice(0, idx).trim() === 'aura_v7_session') {
+          token = decodeURIComponent(p.slice(idx + 1).trim());
+          break;
+        }
+      }
+    }
+    if (!token) return null;
+    const raw: any = await Promise.resolve(verifyJwt(token));
+    if (!raw) return null;
+    const payload = typeof raw === 'object' && 'payload' in raw ? (raw.valid ? raw.payload : null) : raw;
+    if (!payload || typeof payload !== 'object') return null;
+    if (payload.exp && typeof payload.exp === 'number' && payload.exp * 1000 < Date.now()) {
+      return null;
+    }
+    return payload as { userId?: string; email?: string; role?: string; exp?: number };
+  } catch {
+    return null;
+  }
+}
+
+export async function requireOwnerSession(req?: Request) {
+  const session = await getSessionFromRequest(req);
+  if (!session || (session.role !== 'Founder' && session.role !== 'Admin')) {
+    const { NextResponse } = await import('next/server');
+    return NextResponse.json(
+      { ok: false, error: 'Unauthorized: Owner authentication required' },
+      { status: 401 }
+    );
+  }
+  return session;
+}

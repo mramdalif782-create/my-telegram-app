@@ -14,6 +14,13 @@
   "/api/messages/route": "/api/messages",
   "/api/uploads/[id]/route": "/api/uploads/[id]",
   "/api/uploads/route": "/api/uploads",
+  "/api/v7/analytics/route": "/api/v7/analytics",
+  "/api/v7/auth/route": "/api/v7/auth",
+  "/api/v7/db/route": "/api/v7/db",
+  "/api/v7/docs/route": "/api/v7/docs",
+  "/api/v7/storage/route": "/api/v7/storage",
+  "/api/v7/system/route": "/api/v7/system",
+  "/api/v7/upload/chunk/route": "/api/v7/upload/chunk",
   "/download/[slug]/page": "/download/[slug]",
   "/download/page": "/download",
   "/page": "/"

@@ -1,3 +1,4 @@
+import { requireOwnerSession } from '@/lib/serverV7';
 import { NextResponse } from 'next/server';
 import {
   getApiTelemetry,
@@ -9,6 +10,9 @@ import {
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
+  const __rbacGuard = await requireOwnerSession(req);
+  if (__rbacGuard instanceof NextResponse) return __rbacGuard;
+
   const start = Date.now();
   const ip = getClientIp(req);
   const mem = process.memoryUsage();

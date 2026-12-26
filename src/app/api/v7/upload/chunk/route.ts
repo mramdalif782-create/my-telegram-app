@@ -1,3 +1,4 @@
+import { requireOwnerSession } from '@/lib/serverV7';
 import { NextResponse } from 'next/server';
 import { checkRateLimit, getClientIp, recordApiTelemetry } from '@/lib/serverV7';
 
@@ -10,6 +11,9 @@ const chunkLedger = new Map<
 >();
 
 export async function POST(req: Request) {
+  const __rbacGuard = await requireOwnerSession(req);
+  if (__rbacGuard instanceof NextResponse) return __rbacGuard;
+
   const start = Date.now();
   const ip = getClientIp(req);
   const rl = checkRateLimit(`chunk:${ip}`, 300, 60_000);

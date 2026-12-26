@@ -141,6 +141,48 @@
       "namedRegex": "^/api/uploads(?:/)?$"
     },
     {
+      "page": "/api/v7/analytics",
+      "regex": "^/api/v7/analytics(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v7/analytics(?:/)?$"
+    },
+    {
+      "page": "/api/v7/auth",
+      "regex": "^/api/v7/auth(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v7/auth(?:/)?$"
+    },
+    {
+      "page": "/api/v7/db",
+      "regex": "^/api/v7/db(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v7/db(?:/)?$"
+    },
+    {
+      "page": "/api/v7/docs",
+      "regex": "^/api/v7/docs(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v7/docs(?:/)?$"
+    },
+    {
+      "page": "/api/v7/storage",
+      "regex": "^/api/v7/storage(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v7/storage(?:/)?$"
+    },
+    {
+      "page": "/api/v7/system",
+      "regex": "^/api/v7/system(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v7/system(?:/)?$"
+    },
+    {
+      "page": "/api/v7/upload/chunk",
+      "regex": "^/api/v7/upload/chunk(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/v7/upload/chunk(?:/)?$"
+    },
+    {
       "page": "/download",
       "regex": "^/download(?:/)?$",
       "routeKeys": {},

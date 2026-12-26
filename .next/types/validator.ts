@@ -233,6 +233,76 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
   type __Unused = __Check
 }
 
+// Validate ../../src/app/api/v7/analytics/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/v7/analytics">> = Specific
+  const handler = {} as typeof import("../../src/app/api/v7/analytics/route.js")
+  type __Check = __IsExpected<typeof handler>
+  
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/api/v7/auth/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/v7/auth">> = Specific
+  const handler = {} as typeof import("../../src/app/api/v7/auth/route.js")
+  type __Check = __IsExpected<typeof handler>
+  
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/api/v7/db/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/v7/db">> = Specific
+  const handler = {} as typeof import("../../src/app/api/v7/db/route.js")
+  type __Check = __IsExpected<typeof handler>
+  
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/api/v7/docs/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/v7/docs">> = Specific
+  const handler = {} as typeof import("../../src/app/api/v7/docs/route.js")
+  type __Check = __IsExpected<typeof handler>
+  
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/api/v7/storage/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/v7/storage">> = Specific
+  const handler = {} as typeof import("../../src/app/api/v7/storage/route.js")
+  type __Check = __IsExpected<typeof handler>
+  
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/api/v7/system/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/v7/system">> = Specific
+  const handler = {} as typeof import("../../src/app/api/v7/system/route.js")
+  type __Check = __IsExpected<typeof handler>
+  
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../src/app/api/v7/upload/chunk/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/v7/upload/chunk">> = Specific
+  const handler = {} as typeof import("../../src/app/api/v7/upload/chunk/route.js")
+  type __Check = __IsExpected<typeof handler>
+  
+  // @ts-ignore
+  type __Unused = __Check
+}
+
 
 
 

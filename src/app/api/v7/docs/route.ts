@@ -1,8 +1,12 @@
+import { requireOwnerSession } from '@/lib/serverV7';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
+  const __rbacGuard = await requireOwnerSession();
+  if (__rbacGuard instanceof NextResponse) return __rbacGuard;
+
   return NextResponse.json({
     openapi: '3.1.0',
     info: {

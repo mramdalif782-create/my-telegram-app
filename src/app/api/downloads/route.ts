@@ -1,3 +1,5 @@
+import { requireOwnerSession } from '@/lib/serverV7';
+import { NextResponse } from 'next/server';
 import { createPublicFile, listPublicFiles } from "@/lib/downloads";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +10,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const __rbacGuard = await requireOwnerSession(request);
+  if (__rbacGuard instanceof NextResponse) return __rbacGuard;
+
   try {
     const payload = (await request.json()) as {
       title?: string;

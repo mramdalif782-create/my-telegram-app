@@ -1,3 +1,5 @@
+import { requireOwnerSession } from '@/lib/serverV7';
+import { NextResponse } from 'next/server';
 import { randomUUID } from "node:crypto";
 import { db } from "@/db";
 import { uploads } from "@/db/schema";
@@ -7,6 +9,9 @@ export const dynamic = "force-dynamic";
 const MAX_BYTES = 12 * 1024 * 1024;
 
 export async function POST(request: Request) {
+  const __rbacGuard = await requireOwnerSession(request);
+  if (__rbacGuard instanceof NextResponse) return __rbacGuard;
+
   try {
     const form = await request.formData();
     const file = form.get("file");

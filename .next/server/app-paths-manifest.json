@@ -14,6 +14,13 @@
   "/api/messages/route": "app/api/messages/route.js",
   "/api/uploads/[id]/route": "app/api/uploads/[id]/route.js",
   "/api/uploads/route": "app/api/uploads/route.js",
+  "/api/v7/analytics/route": "app/api/v7/analytics/route.js",
+  "/api/v7/auth/route": "app/api/v7/auth/route.js",
+  "/api/v7/db/route": "app/api/v7/db/route.js",
+  "/api/v7/docs/route": "app/api/v7/docs/route.js",
+  "/api/v7/storage/route": "app/api/v7/storage/route.js",
+  "/api/v7/system/route": "app/api/v7/system/route.js",
+  "/api/v7/upload/chunk/route": "app/api/v7/upload/chunk/route.js",
   "/download/[slug]/page": "app/download/[slug]/page.js",
   "/download/page": "app/download/page.js",
   "/page": "app/page.js"

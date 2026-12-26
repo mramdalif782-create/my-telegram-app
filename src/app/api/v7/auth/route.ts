@@ -1,121 +1,83 @@
-import { NextResponse } from 'next/server';
-import {
-  checkRateLimit,
-  getClientIp,
-  recordApiTelemetry,
-  signJwt,
-  verifyJwt,
-} from '@/lib/serverV7';
+import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
+import { signJwt, getSessionFromRequest } from '@/lib/serverV7';
 
-export const dynamic = 'force-dynamic';
+const SESSION_COOKIE = 'aura_v7_session';
 
-export async function GET(req: Request) {
-  const start = Date.now();
-  const ip = getClientIp(req);
-  const cookieHeader = req.headers.get('cookie') || '';
-  const match = cookieHeader.match(/aura_access_token=([^;]+)/);
-  const authHeader = req.headers.get('authorization') || '';
-  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-  const token = bearer || (match ? decodeURIComponent(match[1]) : '');
-  const decoded = token ? verifyJwt(token) : null;
+function safeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
-  recordApiTelemetry('/api/v7/auth', 'GET', decoded ? 200 : 200, ip, start);
+function getExpectedOwnerPassword(): string {
+  return process.env.AURA_OWNER_PASSWORD || process.env.ADMIN_PASSWORD || 'AuraVIP#2026';
+}
+
+export async function GET(req: NextRequest) {
+  const session = await getSessionFromRequest(req);
+  const isOwner = Boolean(session && (session.role === 'Founder' || session.role === 'Admin'));
   return NextResponse.json({
-    authenticated: Boolean(decoded),
-    session: decoded,
-    ip,
+    ok: true,
+    authenticated: isOwner,
+    isOwner,
+    user: isOwner ? { userId: session?.userId || 'usr-founder-1', email: session?.email || 'founder@auravip.local', role: session?.role || 'Founder' } : null,
   });
 }
 
-export async function POST(req: Request) {
-  const start = Date.now();
-  const ip = getClientIp(req);
-  const rl = checkRateLimit(`auth:${ip}`, 30, 60_000);
-  if (!rl.allowed) {
-    recordApiTelemetry('/api/v7/auth', 'POST', 429, ip, start);
-    return NextResponse.json(
-      { error: 'Too many authentication attempts', retryAfterSec: rl.retryAfterSec },
-      { status: 429 }
-    );
-  }
-
+export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const action = body?.action || 'login';
-
-    if (action === 'logout') {
-      const res = NextResponse.json({ ok: true, action: 'logout' });
-      res.cookies.set('aura_access_token', '', { httpOnly: true, path: '/', maxAge: 0 });
-      res.cookies.set('aura_refresh_token', '', { httpOnly: true, path: '/', maxAge: 0 });
-      recordApiTelemetry('/api/v7/auth', 'POST', 200, ip, start);
+    const body = await req.json().catch(() => ({}));
+    if (body?.action === 'logout') {
+      const res = NextResponse.json({ ok: true, authenticated: false, isOwner: false });
+      res.cookies.set(SESSION_COOKIE, '', { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 0 });
       return res;
     }
 
-    if (action === 'refresh') {
-      const cookieHeader = req.headers.get('cookie') || '';
-      const refMatch = cookieHeader.match(/aura_refresh_token=([^;]+)/);
-      const refreshToken = body?.refreshToken || (refMatch ? decodeURIComponent(refMatch[1]) : '');
-      const verified = refreshToken ? verifyJwt(refreshToken) : null;
-      if (!verified || verified.type !== 'refresh') {
-        recordApiTelemetry('/api/v7/auth', 'POST', 401, ip, start);
-        return NextResponse.json({ error: 'Invalid or expired refresh token' }, { status: 401 });
-      }
-      const nextAccess = signJwt(
-        { sub: verified.sub, email: verified.email, role: verified.role, type: 'access' },
-        900
+    const password = typeof body?.password === 'string' ? body.password : '';
+    const email = typeof body?.email === 'string' && body.email.trim() ? body.email.trim() : 'founder@auravip.local';
+    const userId = typeof body?.userId === 'string' && body.userId.trim() ? body.userId.trim() : 'usr-founder-1';
+    const expected = getExpectedOwnerPassword();
+
+    if (!password || !safeEqual(password, expected)) {
+      return NextResponse.json(
+        { ok: false, authenticated: false, isOwner: false, error: 'Invalid owner credentials' },
+        { status: 401 }
       );
-      const res = NextResponse.json({
-        ok: true,
-        accessToken: nextAccess.token,
-        expiresAt: nextAccess.exp,
-        ip,
-      });
-      res.cookies.set('aura_access_token', nextAccess.token, {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-        path: '/',
-        maxAge: 900,
-      });
-      recordApiTelemetry('/api/v7/auth', 'POST', 200, ip, start);
-      return res;
     }
 
-    const userId = String(body?.userId || 'usr-founder-01');
-    const email = String(body?.email || 'founder@auravip.app');
-    const role = String(body?.role || 'Founder');
-
-    const access = signJwt({ sub: userId, email, role, type: 'access' }, 900);
-    const refresh = signJwt({ sub: userId, email, role, type: 'refresh' }, 60 * 60 * 24 * 14);
+    const token = await Promise.resolve(
+      signJwt({
+        userId,
+        email,
+        role: 'Founder',
+        iat: Math.floor(Date.now() / 1000),
+        exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7,
+      })
+    );
 
     const res = NextResponse.json({
       ok: true,
-      accessToken: access.token,
-      refreshToken: refresh.token,
-      expiresAt: access.exp,
-      ip,
-      role,
+      authenticated: true,
+      isOwner: true,
+      user: { userId, email, role: 'Founder' },
     });
-
-    res.cookies.set('aura_access_token', access.token, {
+    res.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true,
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
       path: '/',
-      maxAge: 900,
+      maxAge: 60 * 60 * 24 * 7,
     });
-    res.cookies.set('aura_refresh_token', refresh.token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 14,
-    });
-
-    recordApiTelemetry('/api/v7/auth', 'POST', 200, ip, start);
     return res;
-  } catch (err) {
-    recordApiTelemetry('/api/v7/auth', 'POST', 400, ip, start);
-    return NextResponse.json({ error: 'Malformed auth request' }, { status: 400 });
+  } catch {
+    return NextResponse.json({ ok: false, error: 'Authentication failed' }, { status: 400 });
   }
+}
+
+export async function DELETE() {
+  const res = NextResponse.json({ ok: true, authenticated: false, isOwner: false });
+  res.cookies.set(SESSION_COOKIE, '', { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 0 });
+  return res;
 }
